@@ -57,6 +57,24 @@ func NewPageSummary(targetUrl string) *PageSummary {
 	}
 }
 
+func (summary *PageSummary) Clone() *PageSummary {
+	if summary == nil {
+		return nil
+	}
+	cloned := *summary
+	cloned.Medias = append([]string(nil), summary.Medias...)
+	if summary.Player != nil {
+		playerCopy := *summary.Player
+		if summary.Player.Url != nil {
+			playerUrl := *summary.Player.Url
+			playerCopy.Url = &playerUrl
+		}
+		playerCopy.Allow = append([]string(nil), summary.Player.Allow...)
+		cloned.Player = &playerCopy
+	}
+	return &cloned
+}
+
 func (summary *PageSummary) SetTitle(title string) {
 	summary.Title = strings.TrimSpace(title)
 }
