@@ -169,7 +169,7 @@ func extractHost(rawURL string) (string, error) {
 	if host == "" {
 		return "", fmt.Errorf("url has no host")
 	}
-	return host, nil
+	return domain.RegistrableDomain(host), nil
 }
 
 func (service *SummaryApplicationService) fetchURL(ctx context.Context, url string) (*domain.PageSummary, error) {

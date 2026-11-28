@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 type RateLimitAwareTransport struct {
@@ -24,7 +26,7 @@ func (t *RateLimitAwareTransport) RoundTrip(request *http.Request) (*http.Respon
 		return nil, err
 	}
 	if (response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusServiceUnavailable) && t.onRateLimit != nil {
-		host := request.URL.Hostname()
+		host := domain.RegistrableDomain(request.URL.Hostname())
 		if host == "" {
 			host = request.URL.Host
 		}
