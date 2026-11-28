@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/url"
@@ -49,7 +48,7 @@ func (scraper *YouTubeScraper) Scrape(ctx context.Context, target *domain.Scrape
 	defer response.Body.Close()
 
 	var data oEmbedResponse
-	if decodeError := json.NewDecoder(response.Body).Decode(&data); decodeError != nil {
+	if decodeError := DecodeJSONBody(response.Body, &data); decodeError != nil {
 		return nil, decodeError
 	}
 

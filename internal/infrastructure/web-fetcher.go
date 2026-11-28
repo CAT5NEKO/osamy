@@ -7,7 +7,27 @@ import (
 	"net/http"
 )
 
-const MaxFetchResponseBodySize = 10 * 1024 * 1024
+const MaxFetchResponseBodySize = 4 * 1024 * 1024
+
+const (
+	discordBotUserAgent   = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
+	facebookBotUserAgent  = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
+	defaultAcceptHeader   = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
+	defaultAcceptLanguage = "ja,en-US;q=0.9,en;q=0.8"
+)
+
+type limitedReadCloser struct {
+	reader io.Reader
+	closer io.Closer
+}
+
+func (body *limitedReadCloser) Read(buffer []byte) (int, error) {
+	return body.reader.Read(buffer)
+}
+
+func (body *limitedReadCloser) Close() error {
+	return body.closer.Close()
+}
 
 type WebFetcher struct {
 	httpClient *http.Client
@@ -27,66 +47,40 @@ func NewWebFetcher(httpClient *http.Client) *WebFetcher {
 }
 
 func (fetcher *WebFetcher) Fetch(ctx context.Context, url string) (*http.Response, error) {
-	request, requestError := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if requestError != nil {
-		return nil, requestError
-	}
-
-	userAgent := fetcher.userAgents[rand.Intn(len(fetcher.userAgents))]
-	request.Header.Set("User-Agent", userAgent)
-	request.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8")
-	request.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
-
-	response, fetchError := fetcher.httpClient.Do(request)
-	if fetchError != nil {
-		return nil, fetchError
-	}
-
-	response.Body = io.NopCloser(io.LimitReader(response.Body, MaxFetchResponseBodySize))
-
-	return response, nil
+	return fetcher.fetchWithUserAgent(ctx, url, fetcher.userAgents[rand.Intn(len(fetcher.userAgents))])
 }
 
 func (fetcher *WebFetcher) FetchAsBot(ctx context.Context, url string) (*http.Response, error) {
-	request, requestError := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if requestError != nil {
-		return nil, requestError
-	}
-
-	request.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)")
-	request.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8")
-	request.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
-
-	response, fetchError := fetcher.httpClient.Do(request)
-	if fetchError != nil {
-		return nil, fetchError
-	}
-
-	response.Body = io.NopCloser(io.LimitReader(response.Body, MaxFetchResponseBodySize))
-
-	return response, nil
+	return fetcher.fetchWithUserAgent(ctx, url, discordBotUserAgent)
 }
 
 func (fetcher *WebFetcher) FetchAsFacebookBot(ctx context.Context, url string) (*http.Response, error) {
+	return fetcher.fetchWithUserAgent(ctx, url, facebookBotUserAgent)
+}
+
+func (fetcher *WebFetcher) fetchWithUserAgent(ctx context.Context, url string, userAgent string) (*http.Response, error) {
 	request, requestError := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if requestError != nil {
 		return nil, requestError
 	}
 
-	request.Header.Set("User-Agent", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)")
-	request.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8")
-	request.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
+	request.Header.Set("User-Agent", userAgent)
+	request.Header.Set("Accept", defaultAcceptHeader)
+	request.Header.Set("Accept-Language", defaultAcceptLanguage)
 
+	return fetcher.Do(request)
+}
+
+func (fetcher *WebFetcher) Do(request *http.Request) (*http.Response, error) {
 	response, fetchError := fetcher.httpClient.Do(request)
 	if fetchError != nil {
 		return nil, fetchError
 	}
 
-	response.Body = io.NopCloser(io.LimitReader(response.Body, MaxFetchResponseBodySize))
+	response.Body = &limitedReadCloser{
+		reader: io.LimitReader(response.Body, MaxFetchResponseBodySize),
+		closer: response.Body,
+	}
 
 	return response, nil
-}
-
-func (fetcher *WebFetcher) Do(request *http.Request) (*http.Response, error) {
-	return fetcher.httpClient.Do(request)
 }

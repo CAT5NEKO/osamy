@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -92,26 +91,32 @@ func (scraper *NitoriScraper) scrapeViaApi(ctx context.Context, targetUrl, produ
 	if fetchError != nil {
 		return nil, fetchError
 	}
-	defer response.Body.Close()
 
 	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusServiceUnavailable {
-		time.Sleep(500 * time.Millisecond)
-		request2, _ := http.NewRequestWithContext(apiCtx, "GET", apiUrl, nil)
-		request2.Header = request.Header.Clone()
-		response2, retryError := scraper.webFetcher.Do(request2)
-		if retryError != nil {
-			return nil, retryError
+		response.Body.Close()
+		select {
+		case <-time.After(500 * time.Millisecond):
+		case <-apiCtx.Done():
+			return nil, apiCtx.Err()
 		}
-		response = response2
-		defer response.Body.Close()
+		request2, request2Error := http.NewRequestWithContext(apiCtx, "GET", apiUrl, nil)
+		if request2Error != nil {
+			return nil, request2Error
+		}
+		request2.Header = request.Header.Clone()
+		response, fetchError = scraper.webFetcher.Do(request2)
+		if fetchError != nil {
+			return nil, fetchError
+		}
 	}
+	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("api returned status %d", response.StatusCode)
 	}
 
 	var apiResponse nitoriApiResponse
-	if decodeError := json.NewDecoder(response.Body).Decode(&apiResponse); decodeError != nil {
+	if decodeError := DecodeJSONBody(response.Body, &apiResponse); decodeError != nil {
 		return nil, decodeError
 	}
 

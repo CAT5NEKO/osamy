@@ -19,6 +19,12 @@ import (
 )
 
 const (
+	MaxHTMLResponseBodySize = 2 * 1024 * 1024
+	MaxTextPreviewSize      = 64 * 1024
+	charsetPreviewSize      = 64 * 1024
+)
+
+const (
 	PdfIconDataUrl   = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjZDk1MzRmIiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI1IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPlBERjwvdGV4dD48L3N2Zz4="
 	WordIconDataUrl  = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjMmI1Nzk3IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPkRPQzwvdGV4dD48L3N2Zz4="
 	ExcelIconDataUrl = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjMjE3MzQ2IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0LjUiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSJ3aGl0ZSI+WExTPC90ZXh0Pjwvc3ZnPg=="
@@ -87,8 +93,11 @@ func EnsureAbsoluteUrl(targetUrl string, defaultOrigin string) string {
 }
 
 func BuildDocumentFromResponse(response *http.Response) (*goquery.Document, error) {
-	limitedReader := io.LimitReader(response.Body, MaxFetchResponseBodySize)
-	previewBytes, _ := io.ReadAll(io.LimitReader(limitedReader, 8192))
+	limitedReader := io.LimitReader(response.Body, MaxHTMLResponseBodySize)
+	previewBytes, previewError := io.ReadAll(io.LimitReader(limitedReader, charsetPreviewSize))
+	if previewError != nil {
+		return nil, previewError
+	}
 	encoding, _, _ := charset.DetermineEncoding(previewBytes, response.Header.Get("Content-Type"))
 	decodedReader := transform.NewReader(io.MultiReader(bytes.NewReader(previewBytes), limitedReader), encoding.NewDecoder())
 	return goquery.NewDocumentFromReader(decodedReader)

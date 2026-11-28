@@ -72,7 +72,7 @@ func (scraper *TwitterScraper) scrapeViaFxTwitter(ctx context.Context, target *d
 	defer response.Body.Close()
 
 	var data fxTwitterResponse
-	if decodeError := json.NewDecoder(response.Body).Decode(&data); decodeError != nil {
+	if decodeError := DecodeJSONBody(response.Body, &data); decodeError != nil {
 		return nil, decodeError
 	}
 
