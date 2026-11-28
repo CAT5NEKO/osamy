@@ -22,6 +22,21 @@ func newTestWebFetcher() *WebFetcher {
 	return NewWebFetcher(client)
 }
 
+func newFixtureFetcher(t *testing.T, fixtures map[string]string) *WebFetcher {
+	t.Helper()
+	return NewWebFetcher(&http.Client{
+		Timeout: 2 * time.Second,
+		Transport: testRoundTripper(func(request *http.Request) (*http.Response, error) {
+			name := strings.TrimPrefix(request.URL.Path, "/")
+			body, exists := fixtures[name]
+			if !exists {
+				return buildHTTPResponse(request, http.StatusNotFound, "text/html; charset=utf-8", ""), nil
+			}
+			return htmlTestResponse(request, body), nil
+		}),
+	})
+}
+
 func TestGeneralScraperImageExtractionVariants(t *testing.T) {
 	fixtures := []struct {
 		name     string
@@ -41,12 +56,10 @@ func TestGeneralScraperImageExtractionVariants(t *testing.T) {
 		fixtureBodies[fixture.name] = testutil.LoadFixture(t, fixture.name)
 	}
 
-	server := testutil.NewFixtureServer(t, fixtureBodies)
-
-	scraper := NewGeneralScraper(newTestWebFetcher())
+	scraper := NewGeneralScraper(newFixtureFetcher(t, fixtureBodies))
 
 	for _, fixture := range fixtures {
-		targetURL := server.URL + "/" + fixture.name
+		targetURL := "https://example.com/" + fixture.name
 		scrapeTarget, parseErr := domain.NewScrapeTarget(targetURL)
 		if parseErr != nil {
 			t.Fatalf("failed to parse target URL: %v", parseErr)
@@ -58,7 +71,7 @@ func TestGeneralScraperImageExtractionVariants(t *testing.T) {
 		if summary == nil {
 			t.Fatalf("summary is nil for %s", fixture.name)
 		}
-		expected := fixture.expected(server.URL)
+		expected := fixture.expected("https://example.com")
 		if summary.Thumbnail != expected {
 			t.Fatalf("unexpected thumbnail for %s: got %s want %s", fixture.name, summary.Thumbnail, expected)
 		}
@@ -79,12 +92,10 @@ func TestGeneralScraperIconFallbacks(t *testing.T) {
 		fixtureBodies[fixture.name] = testutil.LoadFixture(t, fixture.name)
 	}
 
-	server := testutil.NewFixtureServer(t, fixtureBodies)
-
-	scraper := NewGeneralScraper(newTestWebFetcher())
+	scraper := NewGeneralScraper(newFixtureFetcher(t, fixtureBodies))
 
 	for _, fixture := range fixtures {
-		targetURL := server.URL + "/" + fixture.name
+		targetURL := "https://example.com/" + fixture.name
 		scrapeTarget, parseErr := domain.NewScrapeTarget(targetURL)
 		if parseErr != nil {
 			t.Fatalf("failed to parse target URL: %v", parseErr)
@@ -96,7 +107,7 @@ func TestGeneralScraperIconFallbacks(t *testing.T) {
 		if summary == nil {
 			t.Fatalf("summary is nil for %s", fixture.name)
 		}
-		expected := fixture.expected(server.URL)
+		expected := fixture.expected("https://example.com")
 		if summary.Icon != expected {
 			t.Fatalf("unexpected icon for %s: got %s want %s", fixture.name, summary.Icon, expected)
 		}

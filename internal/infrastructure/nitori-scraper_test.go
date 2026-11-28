@@ -2,10 +2,9 @@ package infrastructure
 
 import (
 	"context"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/CAT5NEKO/osamy/internal/domain"
 	"github.com/CAT5NEKO/osamy/internal/testutil"
@@ -14,14 +13,15 @@ import (
 func TestNitoriScraperResolvesRelativeThumbnail(t *testing.T) {
 	fixture := testutil.LoadFixture(t, "nitori_relative_image.html")
 
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(writer, fixture)
-	}))
-	defer server.Close()
+	fetcher := NewWebFetcher(&http.Client{
+		Timeout: 2 * time.Second,
+		Transport: testRoundTripper(func(request *http.Request) (*http.Response, error) {
+			return htmlTestResponse(request, fixture), nil
+		}),
+	})
 
-	scraper := NewNitoriScraper(newTestWebFetcher())
-	target, err := domain.NewScrapeTarget(server.URL + "/home")
+	scraper := NewNitoriScraper(fetcher)
+	target, err := domain.NewScrapeTarget("https://www.nitori-net.jp/ec/")
 	if err != nil {
 		t.Fatalf("failed to create scrape target: %v", err)
 	}
@@ -32,7 +32,7 @@ func TestNitoriScraperResolvesRelativeThumbnail(t *testing.T) {
 	if summary == nil {
 		t.Fatalf("summary is nil")
 	}
-	expected := server.URL + "/images/nitori.jpg"
+	expected := "https://www.nitori-net.jp/images/nitori.jpg"
 	if summary.Thumbnail != expected {
 		t.Fatalf("unexpected thumbnail: got %s want %s", summary.Thumbnail, expected)
 	}
