@@ -49,7 +49,7 @@ func NewSafeHttpTransport() *http.Transport {
 			}
 			return nil, lastError
 		},
-		ForceAttemptHTTP2:     true,
+		ForceAttemptHTTP2:     false,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   4,
 		MaxConnsPerHost:       8,

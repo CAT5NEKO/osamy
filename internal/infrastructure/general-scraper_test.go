@@ -143,13 +143,17 @@ func TestGeneralScraperRetriesWithBotUserAgent(t *testing.T) {
 	}
 }
 
-func TestGeneralScraperDoesNotRetryOnForbidden(t *testing.T) {
+func TestGeneralScraperRetriesOnceOnForbidden(t *testing.T) {
+	fixture := testutil.LoadFixture(t, "bot_retry.html")
 	var botRequests int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		userAgent := request.Header.Get("User-Agent")
 		if strings.Contains(userAgent, "Discordbot") {
 			atomic.AddInt32(&botRequests, 1)
+			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(writer, fixture)
+			return
 		}
 		writer.WriteHeader(http.StatusForbidden)
 	}))
@@ -163,13 +167,16 @@ func TestGeneralScraperDoesNotRetryOnForbidden(t *testing.T) {
 	}
 	summary, err := scraper.Scrape(context.Background(), scrapeTarget)
 	if err != nil {
-		t.Fatalf("scrape should not return error on 403: %v", err)
+		t.Fatalf("scrape failed: %v", err)
 	}
-	if summary != nil {
-		t.Fatalf("expected nil summary on 403 (no content)")
+	if summary == nil {
+		t.Fatalf("summary is nil")
 	}
-	if atomic.LoadInt32(&botRequests) != 0 {
-		t.Fatalf("expected no bot retry on 403, got %d", atomic.LoadInt32(&botRequests))
+	if summary.Thumbnail != "https://cdn.example.com/bot.jpg" {
+		t.Fatalf("unexpected thumbnail: %s", summary.Thumbnail)
+	}
+	if atomic.LoadInt32(&botRequests) != 1 {
+		t.Fatalf("expected exactly 1 bot retry, got %d", atomic.LoadInt32(&botRequests))
 	}
 }
 
