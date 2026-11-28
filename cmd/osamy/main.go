@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -144,13 +145,19 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	listener, listenError := net.Listen("tcp", address)
+	if listenError != nil {
+		log.Printf("Server failed to listen on %s: %v", address, listenError)
+		return
+	}
+
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
 		log.Printf("Server starting on %s", address)
-		if listenError := server.ListenAndServe(); listenError != nil && !errors.Is(listenError, http.ErrServerClosed) {
-			log.Printf("Server failed: %v", listenError)
+		if serveError := server.Serve(listener); serveError != nil && !errors.Is(serveError, http.ErrServerClosed) {
+			log.Printf("Server failed: %v", serveError)
 		}
 	}()
 
