@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/CAT5NEKO/osamy/internal/domain"
+	"github.com/PuerkitoBio/goquery"
 )
 
 type TwitterScraper struct {

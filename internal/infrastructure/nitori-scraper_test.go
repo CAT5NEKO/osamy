@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/CAT5NEKO/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/testutil"
 )
 
 func TestNitoriScraperResolvesRelativeThumbnail(t *testing.T) {
-	fixture := loadFixture(t, "nitori_relative_image.html")
+	fixture := testutil.LoadFixture(t, "nitori_relative_image.html")
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -11,11 +11,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-redis/redis/v8"
 	"github.com/CAT5NEKO/osamy/internal/application"
 	"github.com/CAT5NEKO/osamy/internal/domain"
 	"github.com/CAT5NEKO/osamy/internal/infrastructure"
 	"github.com/CAT5NEKO/osamy/internal/interfaces"
+	"github.com/go-redis/redis/v8"
 )
 
 func parseIntEnv(key string, defaultVal int) int {

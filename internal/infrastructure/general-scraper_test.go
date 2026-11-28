@@ -5,23 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/CAT5NEKO/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/testutil"
 )
-
-func loadFixture(t *testing.T, name string) string {
-	content, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatalf("failed to read fixture %s: %v", name, err)
-	}
-	return string(content)
-}
 
 func newTestWebFetcher() *WebFetcher {
 	client := &http.Client{
@@ -46,20 +37,10 @@ func TestGeneralScraperImageExtractionVariants(t *testing.T) {
 
 	fixtureBodies := map[string]string{}
 	for _, fixture := range fixtures {
-		fixtureBodies[fixture.name] = loadFixture(t, fixture.name)
+		fixtureBodies[fixture.name] = testutil.LoadFixture(t, fixture.name)
 	}
 
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		name := strings.TrimPrefix(request.URL.Path, "/")
-		body, ok := fixtureBodies[name]
-		if !ok {
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(writer, body)
-	}))
-	defer server.Close()
+	server := testutil.NewFixtureServer(t, fixtureBodies)
 
 	scraper := NewGeneralScraper(newTestWebFetcher())
 
@@ -94,20 +75,10 @@ func TestGeneralScraperIconFallbacks(t *testing.T) {
 
 	fixtureBodies := map[string]string{}
 	for _, fixture := range fixtures {
-		fixtureBodies[fixture.name] = loadFixture(t, fixture.name)
+		fixtureBodies[fixture.name] = testutil.LoadFixture(t, fixture.name)
 	}
 
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		name := strings.TrimPrefix(request.URL.Path, "/")
-		body, ok := fixtureBodies[name]
-		if !ok {
-			writer.WriteHeader(http.StatusNotFound)
-			return
-		}
-		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(writer, body)
-	}))
-	defer server.Close()
+	server := testutil.NewFixtureServer(t, fixtureBodies)
 
 	scraper := NewGeneralScraper(newTestWebFetcher())
 
@@ -132,7 +103,7 @@ func TestGeneralScraperIconFallbacks(t *testing.T) {
 }
 
 func TestGeneralScraperRetriesWithBotUserAgent(t *testing.T) {
-	fixture := loadFixture(t, "bot_retry.html")
+	fixture := testutil.LoadFixture(t, "bot_retry.html")
 	var botRequests int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
