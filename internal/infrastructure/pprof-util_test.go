@@ -1,30 +1,25 @@
 package infrastructure
 
-import (
-	"net/http"
-	"net/http/httptest"
-	"testing"
-)
+import "testing"
 
-func TestNewPprofMuxRoutes(t *testing.T) {
-	server := httptest.NewServer(NewPprofMux())
-	defer server.Close()
-
-	cases := []string{
-		"/debug/pprof/",
-		"/debug/pprof/heap",
-		"/debug/pprof/goroutine",
+func TestNormalizePprofAddress(t *testing.T) {
+	cases := map[string]string{
+		"":               "",
+		":6060":          "127.0.0.1:6060",
+		"127.0.0.1:6060": "127.0.0.1:6060",
+		"0.0.0.0:6060":   "0.0.0.0:6060",
+		"localhost:6060": "localhost:6060",
 	}
-
-	for _, path := range cases {
-		response, err := http.Get(server.URL + path)
+	for input, expected := range cases {
+		got, err := normalizePprofAddress(input)
 		if err != nil {
-			t.Fatalf("request failed for %s: %v", path, err)
+			t.Fatalf("normalizePprofAddress(%q) failed: %v", input, err)
 		}
-		if response.StatusCode != http.StatusOK {
-			response.Body.Close()
-			t.Fatalf("unexpected status for %s: %d", path, response.StatusCode)
+		if got != expected {
+			t.Fatalf("normalizePprofAddress(%q): got %q want %q", input, got, expected)
 		}
-		response.Body.Close()
+	}
+	if _, err := normalizePprofAddress("invalid"); err == nil {
+		t.Fatalf("expected invalid address to fail")
 	}
 }

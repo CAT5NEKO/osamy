@@ -21,14 +21,21 @@ import (
 )
 
 func parseBoundedIntEnv(key string, defaultVal, minValue, maxValue int) int {
-	val, err := strconv.Atoi(os.Getenv(key))
+	rawValue := os.Getenv(key)
+	if rawValue == "" {
+		return defaultVal
+	}
+	val, err := strconv.Atoi(rawValue)
 	if err != nil {
+		log.Printf("%s is invalid; using default %d", key, defaultVal)
 		return defaultVal
 	}
 	if val < minValue {
+		log.Printf("%s is below minimum %d; using %d", key, minValue, minValue)
 		return minValue
 	}
 	if val > maxValue {
+		log.Printf("%s exceeds maximum %d; using %d", key, maxValue, maxValue)
 		return maxValue
 	}
 	return val

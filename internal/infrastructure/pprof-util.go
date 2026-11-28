@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/pprof"
+	"strings"
 	"time"
 )
 
@@ -23,17 +24,21 @@ func NewPprofMux() *http.ServeMux {
 }
 
 func StartPprofServer(addr string) (*http.Server, error) {
-	if addr == "" {
+	normalizedAddress, normalizeError := normalizePprofAddress(addr)
+	if normalizeError != nil {
+		return nil, normalizeError
+	}
+	if normalizedAddress == "" {
 		return nil, nil
 	}
 
-	listener, listenError := net.Listen("tcp", addr)
+	listener, listenError := net.Listen("tcp", normalizedAddress)
 	if listenError != nil {
 		return nil, listenError
 	}
 
 	server := &http.Server{
-		Addr:              addr,
+		Addr:              normalizedAddress,
 		Handler:           NewPprofMux(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -43,4 +48,19 @@ func StartPprofServer(addr string) (*http.Server, error) {
 	}()
 
 	return server, nil
+}
+
+func normalizePprofAddress(addr string) (string, error) {
+	trimmed := strings.TrimSpace(addr)
+	if trimmed == "" {
+		return "", nil
+	}
+	host, port, splitError := net.SplitHostPort(trimmed)
+	if splitError != nil {
+		return "", splitError
+	}
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, port), nil
 }
