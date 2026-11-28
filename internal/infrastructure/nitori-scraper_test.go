@@ -36,4 +36,3 @@ func TestNitoriScraperResolvesRelativeThumbnail(t *testing.T) {
 		t.Fatalf("unexpected thumbnail: got %s want %s", summary.Thumbnail, expected)
 	}
 }
-

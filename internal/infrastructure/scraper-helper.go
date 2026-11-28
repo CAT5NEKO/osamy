@@ -19,11 +19,11 @@ import (
 )
 
 const (
-	PdfIconDataUrl  = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjZDk1MzRmIiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI1IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPlBERjwvdGV4dD48L3N2Zz4="
-	WordIconDataUrl = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjMmI1Nzk3IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPkRPQzwvdGV4dD48L3N2Zz4="
+	PdfIconDataUrl   = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjZDk1MzRmIiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI1IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPlBERjwvdGV4dD48L3N2Zz4="
+	WordIconDataUrl  = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjMmI1Nzk3IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPkRPQzwvdGV4dD48L3N2Zz4="
 	ExcelIconDataUrl = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjMjE3MzQ2IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0LjUiIGZvbnQtd2VpZ2h0PSJib2xkIiBmaWxsPSJ3aGl0ZSI+WExTPC90ZXh0Pjwvc3ZnPg=="
-	PptIconDataUrl  = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjZDI0NzI2IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPlBQVDwvdGV4dD48L3N2Zz4="
-	FileIconDataUrl = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjNjY2IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEyIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI2IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPkY8L3RleHQ+PC9zdmc+"
+	PptIconDataUrl   = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjZDI0NzI2IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEzIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI0IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPlBQVDwvdGV4dD48L3N2Zz4="
+	FileIconDataUrl  = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBmaWxsPSIjNjY2IiBkPSJNMiAxaDdsNSA1djlIMnoiLz48dGV4dCB4PSIyLjUiIHk9IjEyIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSI2IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiPkY8L3RleHQ+PC9zdmc+"
 )
 
 var htmlTagPattern = regexp.MustCompile("<[^>]*>")
@@ -214,38 +214,38 @@ func resolveFileFriendlyDescription(mediaType string, targetURL string) string {
 }
 
 var mimeTypeFriendlyNames = map[string]string{
-	"application/pdf":                                                     "PDF Document",
-	"application/msword":                                                  "Word Document",
+	"application/pdf":    "PDF Document",
+	"application/msword": "Word Document",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word Document",
-	"application/vnd.ms-excel":                                            "Excel Spreadsheet",
-	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":   "Excel Spreadsheet",
-	"application/vnd.ms-powerpoint":                                       "PowerPoint Presentation",
+	"application/vnd.ms-excel": "Excel Spreadsheet",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":         "Excel Spreadsheet",
+	"application/vnd.ms-powerpoint":                                             "PowerPoint Presentation",
 	"application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint Presentation",
-	"application/octet-stream":                                            "Binary File",
-	"text/plain":                                                          "Text File",
-	"text/csv":                                                            "CSV Spreadsheet",
-	"application/zip":                                                     "ZIP Archive",
-	"application/gzip":                                                    "GZIP Archive",
-	"application/x-rar-compressed":                                        "RAR Archive",
-	"application/x-7z-compressed":                                         "7z Archive",
-	"application/rtf":                                                     "Rich Text Document",
+	"application/octet-stream":                                                  "Binary File",
+	"text/plain":                                                                "Text File",
+	"text/csv":                                                                  "CSV Spreadsheet",
+	"application/zip":                                                           "ZIP Archive",
+	"application/gzip":                                                          "GZIP Archive",
+	"application/x-rar-compressed":                                              "RAR Archive",
+	"application/x-7z-compressed":                                               "7z Archive",
+	"application/rtf":                                                           "Rich Text Document",
 }
 
 var extensionFriendlyNames = map[string]string{
-	".pdf":   "PDF Document",
-	".doc":   "Word Document",
-	".docx":  "Word Document",
-	".xls":   "Excel Spreadsheet",
-	".xlsx":  "Excel Spreadsheet",
-	".ppt":   "PowerPoint Presentation",
-	".pptx":  "PowerPoint Presentation",
-	".txt":   "Text File",
-	".csv":   "CSV Spreadsheet",
-	".zip":   "ZIP Archive",
-	".gz":    "GZIP Archive",
-	".rar":   "RAR Archive",
-	".7z":    "7z Archive",
-	".rtf":   "Rich Text Document",
+	".pdf":  "PDF Document",
+	".doc":  "Word Document",
+	".docx": "Word Document",
+	".xls":  "Excel Spreadsheet",
+	".xlsx": "Excel Spreadsheet",
+	".ppt":  "PowerPoint Presentation",
+	".pptx": "PowerPoint Presentation",
+	".txt":  "Text File",
+	".csv":  "CSV Spreadsheet",
+	".zip":  "ZIP Archive",
+	".gz":   "GZIP Archive",
+	".rar":  "RAR Archive",
+	".7z":   "7z Archive",
+	".rtf":  "Rich Text Document",
 }
 
 func resolveFileSiteName(targetURL string, response *http.Response) string {
@@ -360,7 +360,7 @@ func IsEmptyPreview(summary *domain.PageSummary) bool {
 
 func ExtractMeta(document *goquery.Document, attributeName, attributeValue string) string {
 	value := ""
-	document.Find("meta["+attributeName+"=\""+attributeValue+"\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
+	document.Find("meta[" + attributeName + "=\"" + attributeValue + "\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
 		content := strings.TrimSpace(selection.AttrOr("content", ""))
 		if content == "" {
 			return true
@@ -373,7 +373,7 @@ func ExtractMeta(document *goquery.Document, attributeName, attributeValue strin
 
 func ExtractLink(document *goquery.Document, relationship string) string {
 	value := ""
-	document.Find("link[rel=\""+relationship+"\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
+	document.Find("link[rel=\"" + relationship + "\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
 		href := strings.TrimSpace(selection.AttrOr("href", ""))
 		if href == "" {
 			return true

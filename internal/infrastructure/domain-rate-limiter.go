@@ -23,9 +23,9 @@ type DomainRateLimiter struct {
 }
 
 type domainState struct {
-	sem          chan struct{}
+	sem           chan struct{}
 	cooldownUntil time.Time
-	refCount     int
+	refCount      int
 }
 
 func NewDomainRateLimiter(maxPerDomain int, cooldownDuration time.Duration) *DomainRateLimiter {

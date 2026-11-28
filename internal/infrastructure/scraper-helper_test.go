@@ -9,9 +9,9 @@ import (
 
 func TestEnsureAbsoluteUrl(t *testing.T) {
 	cases := []struct {
-		input   string
-		origin  string
-		expect  string
+		input  string
+		origin string
+		expect string
 	}{
 		{input: "https://example.com/a.jpg", origin: "https://origin.example", expect: "https://example.com/a.jpg"},
 		{input: "//cdn.example.com/a.jpg", origin: "https://origin.example", expect: "https://cdn.example.com/a.jpg"},
@@ -103,7 +103,7 @@ func TestDetectContentKind(t *testing.T) {
 func TestBuildFilePreviewSummary_Description(t *testing.T) {
 	buildResponse := func(contentType string) *http.Response {
 		return &http.Response{
-			Header: http.Header{"Content-Type": {contentType}},
+			Header:  http.Header{"Content-Type": {contentType}},
 			Request: &http.Request{URL: mustParseURL("https://example.com/doc.pdf")},
 		}
 	}
