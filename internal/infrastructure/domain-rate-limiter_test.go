@@ -33,7 +33,7 @@ func TestDomainRateLimiterCooldown(t *testing.T) {
 
 	host := "example.com"
 
-	limiter.ReportRateLimited(host)
+	limiter.ReportRateLimited(host, 0)
 
 	err := limiter.Acquire(context.Background(), host)
 	if err == nil {
@@ -47,7 +47,7 @@ func TestDomainRateLimiterCooldownExpires(t *testing.T) {
 
 	host := "example.com"
 
-	limiter.ReportRateLimited(host)
+	limiter.ReportRateLimited(host, 0)
 
 	time.Sleep(100 * time.Millisecond)
 
@@ -80,7 +80,7 @@ func TestDomainRateLimiterSelectiveCooldown(t *testing.T) {
 	limiter := NewDomainRateLimiter(5, time.Minute)
 	defer limiter.Stop()
 
-	limiter.ReportRateLimited("badhost.com")
+	limiter.ReportRateLimited("badhost.com", 0)
 
 	err := limiter.Acquire(context.Background(), "badhost.com")
 	if err == nil {
@@ -142,6 +142,30 @@ func TestDomainRateLimiterConcurrentAccess(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+func TestDomainRateLimiterExtraReleaseDoesNotBlock(t *testing.T) {
+	limiter := NewDomainRateLimiter(1, time.Minute)
+	defer limiter.Stop()
+
+	host := "example.com"
+	if acquireError := limiter.Acquire(context.Background(), host); acquireError != nil {
+		t.Fatalf("acquire failed: %v", acquireError)
+	}
+	limiter.Release(host)
+	limiter.Release(host)
+
+	done := make(chan struct{})
+	go func() {
+		limiter.Release(host)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatalf("extra release blocked")
+	}
 }
 
 func TestExtractHost(t *testing.T) {

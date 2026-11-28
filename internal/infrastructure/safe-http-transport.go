@@ -29,6 +29,9 @@ func NewSafeHttpTransport() *http.Transport {
 			if lookupError != nil {
 				return nil, lookupError
 			}
+			if len(resolvedAddresses) == 0 {
+				return nil, fmt.Errorf("no addresses resolved for %s", host)
+			}
 
 			for _, resolvedAddress := range resolvedAddresses {
 				if domain.IsPrivateIp(resolvedAddress.IP) {
@@ -36,13 +39,24 @@ func NewSafeHttpTransport() *http.Transport {
 				}
 			}
 
-			return safeDialer.DialContext(ctx, network, net.JoinHostPort(host, port))
+			var lastError error
+			for _, resolvedAddress := range resolvedAddresses {
+				connection, dialError := safeDialer.DialContext(ctx, network, net.JoinHostPort(resolvedAddress.String(), port))
+				if dialError == nil {
+					return connection, nil
+				}
+				lastError = dialError
+			}
+			return nil, lastError
 		},
+		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   4,
+		MaxConnsPerHost:       8,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 5 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
-		MaxIdleConnsPerHost:   10,
 		DisableCompression:    false,
 	}
 }

@@ -2,11 +2,19 @@ package infrastructure
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/CAT5NEKO/osamy/internal/domain"
 	"github.com/go-redis/redis/v8"
+)
+
+const (
+	cacheKeyPrefix     = "osamy:v2:"
+	MaxCacheValueBytes = 64 * 1024
 )
 
 type RedisCacheRepository struct {
@@ -22,7 +30,10 @@ func NewRedisCacheRepository(redisClient *redis.Client, expiration time.Duration
 }
 
 func (repository *RedisCacheRepository) Get(ctx context.Context, url string) (*domain.PageSummary, error) {
-	serializedData, fetchError := repository.redisClient.Get(ctx, url).Result()
+	serializedData, fetchError := repository.redisClient.Get(ctx, buildCacheKey(url)).Result()
+	if errors.Is(fetchError, redis.Nil) {
+		return nil, nil
+	}
 	if fetchError != nil {
 		return nil, fetchError
 	}
@@ -41,6 +52,14 @@ func (repository *RedisCacheRepository) Set(ctx context.Context, url string, pag
 	if marshalError != nil {
 		return marshalError
 	}
+	if len(serializedData) > MaxCacheValueBytes {
+		return nil
+	}
 
-	return repository.redisClient.Set(ctx, url, serializedData, repository.expiration).Err()
+	return repository.redisClient.Set(ctx, buildCacheKey(url), serializedData, repository.expiration).Err()
+}
+
+func buildCacheKey(url string) string {
+	digest := sha256.Sum256([]byte(url))
+	return cacheKeyPrefix + hex.EncodeToString(digest[:])
 }

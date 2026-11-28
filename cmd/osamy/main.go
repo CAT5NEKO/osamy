@@ -18,10 +18,16 @@ import (
 	"github.com/go-redis/redis/v8"
 )
 
-func parseIntEnv(key string, defaultVal int) int {
+func parseBoundedIntEnv(key string, defaultVal, minValue, maxValue int) int {
 	val, err := strconv.Atoi(os.Getenv(key))
 	if err != nil {
 		return defaultVal
+	}
+	if val < minValue {
+		return minValue
+	}
+	if val > maxValue {
+		return maxValue
 	}
 	return val
 }
@@ -32,7 +38,18 @@ func main() {
 		redisURL = "localhost:34165"
 	}
 
+	scrapeTimeoutMs := parseBoundedIntEnv("SCRAPE_TIMEOUT_MS", 10000, 1000, 60000)
+	maxConcurrency := parseBoundedIntEnv("MAX_CONCURRENCY", 16, 1, 128)
+	perDomainMaxConcurrency := parseBoundedIntEnv("PER_DOMAIN_MAX_CONCURRENCY", 4, 1, 16)
+	domainCooldownSeconds := parseBoundedIntEnv("DOMAIN_COOLDOWN_SECONDS", 30, 1, 600)
+	cacheTtlSeconds := parseBoundedIntEnv("CACHE_TTL_SECONDS", 86400, 60, 604800)
+	maxCacheEntries := parseBoundedIntEnv("MAX_CACHE_ENTRIES", 10000, 100, 1000000)
+	maxDomainEntries := parseBoundedIntEnv("MAX_DOMAIN_ENTRIES", 10000, 100, 1000000)
+	negativeCacheTtlSeconds := parseBoundedIntEnv("NEGATIVE_CACHE_TTL_SECONDS", 180, 1, 3600)
+	maxNegativeCacheEntries := parseBoundedIntEnv("MAX_NEGATIVE_CACHE_ENTRIES", 10000, 100, 1000000)
+
 	var cacheRepository domain.CacheRepository
+	var inMemoryCache *infrastructure.InMemoryCacheRepository
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: redisURL,
@@ -43,26 +60,23 @@ func main() {
 
 	if pingError := redisClient.Ping(pingContext).Err(); pingError != nil {
 		log.Printf("Redis connection failed, fallback to in-memory cache: %v", pingError)
-		cacheRepository = infrastructure.NewInMemoryCacheRepository(24 * time.Hour)
+		inMemoryCache = infrastructure.NewInMemoryCacheRepositoryWithLimit(time.Duration(cacheTtlSeconds)*time.Second, maxCacheEntries)
+		cacheRepository = inMemoryCache
 	} else {
-		cacheRepository = infrastructure.NewRedisCacheRepository(redisClient, 24*time.Hour)
+		cacheRepository = infrastructure.NewRedisCacheRepository(redisClient, time.Duration(cacheTtlSeconds)*time.Second)
 	}
 
-	scrapeTimeoutMs := parseIntEnv("SCRAPE_TIMEOUT_MS", 10000)
-	maxConcurrency := parseIntEnv("MAX_CONCURRENCY", 10)
-	perDomainMaxConcurrency := parseIntEnv("PER_DOMAIN_MAX_CONCURRENCY", 5)
-	domainCooldownSeconds := parseIntEnv("DOMAIN_COOLDOWN_SECONDS", 30)
-
-	domainRateLimiter := infrastructure.NewDomainRateLimiter(
+	domainRateLimiter := infrastructure.NewDomainRateLimiterWithLimit(
 		perDomainMaxConcurrency,
 		time.Duration(domainCooldownSeconds)*time.Second,
+		maxDomainEntries,
 	)
 
 	safeTransport := infrastructure.NewSafeHttpTransport()
 	rateLimitAwareTransport := infrastructure.NewRateLimitAwareTransport(
 		safeTransport,
-		func(host string) {
-			domainRateLimiter.ReportRateLimited(host)
+		func(host string, cooldown time.Duration) {
+			domainRateLimiter.ReportRateLimited(host, cooldown)
 		},
 	)
 
@@ -86,20 +100,26 @@ func main() {
 		infrastructure.NewGeneralScraper(webFetcher),
 	}
 
-	summaryService := application.NewSummaryApplicationService(scrapers, cacheRepository, maxConcurrency, domainRateLimiter)
+	summaryService := application.NewSummaryApplicationServiceWithOptions(
+		scrapers,
+		cacheRepository,
+		domainRateLimiter,
+		application.SummaryServiceOptions{
+			MaxConcurrency:          maxConcurrency,
+			NegativeCacheTtl:        time.Duration(negativeCacheTtlSeconds) * time.Second,
+			NegativeCacheMaxEntries: maxNegativeCacheEntries,
+		},
+	)
 	summaryHandler := interfaces.NewSummaryHandler(summaryService)
 	healthHandler := interfaces.NewHealthHandler()
 
-	rateLimiter := interfaces.NewRateLimiter(600, 1*time.Minute)
+	rateLimiter := interfaces.NewRateLimiterWithLimit(600, 1*time.Minute, 100000)
 
 	mux := http.NewServeMux()
 	mux.Handle("/", rateLimiter.Middleware(summaryHandler))
 	mux.Handle("/health", healthHandler)
 
 	host := os.Getenv("HOST")
-	if host == "" {
-		host = ""
-	}
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -146,7 +166,12 @@ func main() {
 		_ = pprofServer.Close()
 	}
 
+	rateLimiter.Stop()
 	domainRateLimiter.Stop()
+	if inMemoryCache != nil {
+		inMemoryCache.Stop()
+	}
+	_ = redisClient.Close()
 
 	log.Printf("Server stopped")
 }

@@ -7,13 +7,17 @@ services:
     environment:
       - REDIS_URL=redis:34165
       - SCRAPE_TIMEOUT_MS=10000
-      - MAX_CONCURRENCY=20
+      - MAX_CONCURRENCY=16
+      - MAX_CACHE_ENTRIES=10000
+      - MAX_DOMAIN_ENTRIES=10000
+      - CACHE_TTL_SECONDS=86400
+      - GOMEMLIMIT=256MiB
       - PORT=8080
       - HOST=hoge.example.com
     depends_on:
       - redis
   redis:
     image: redis:alpine
-    command: redis-server --port 34165
+    command: redis-server --port 34165 --maxmemory 256mb --maxmemory-policy allkeys-lru
     ports:
       - "34165:34165"
