@@ -20,10 +20,19 @@ func init() {
 		"169.254.0.0/16",
 		"100.64.0.0/10",
 		"0.0.0.0/8",
+		"192.0.0.0/24",
+		"192.0.2.0/24",
+		"198.18.0.0/15",
+		"198.51.100.0/24",
+		"203.0.113.0/24",
+		"224.0.0.0/4",
+		"240.0.0.0/4",
 		"::1/128",
+		"::/128",
 		"fc00::/7",
 		"fe80::/10",
 		"ff00::/8",
+		"2001:db8::/32",
 	}
 
 	for _, cidr := range privateCidrs {
@@ -36,10 +45,16 @@ func ValidateTargetUrl(targetUrl string) error {
 	if len(targetUrl) > MaxUrlLength {
 		return fmt.Errorf("url exceeds maximum length of %d characters", MaxUrlLength)
 	}
+	if strings.ContainsAny(targetUrl, "\r\n\t") {
+		return fmt.Errorf("url contains control characters")
+	}
 
 	parsedUrl, parseError := url.Parse(targetUrl)
 	if parseError != nil {
 		return fmt.Errorf("invalid url format")
+	}
+	if parsedUrl.User != nil {
+		return fmt.Errorf("url with user information is not allowed")
 	}
 
 	scheme := strings.ToLower(parsedUrl.Scheme)
@@ -60,11 +75,18 @@ func ValidateTargetUrl(targetUrl string) error {
 }
 
 func IsPrivateHostname(hostname string) bool {
-	if hostname == "localhost" || strings.HasSuffix(hostname, ".local") {
+	normalized := strings.TrimSuffix(strings.ToLower(hostname), ".")
+	if normalized == "localhost" || normalized == "localhost.localdomain" {
+		return true
+	}
+	if strings.HasSuffix(normalized, ".localhost") ||
+		strings.HasSuffix(normalized, ".local") ||
+		strings.HasSuffix(normalized, ".internal") ||
+		strings.HasSuffix(normalized, ".home.arpa") {
 		return true
 	}
 
-	parsedIp := net.ParseIP(hostname)
+	parsedIp := net.ParseIP(normalized)
 	if parsedIp == nil {
 		return false
 	}
@@ -73,6 +95,22 @@ func IsPrivateHostname(hostname string) bool {
 }
 
 func IsPrivateIp(ipAddress net.IP) bool {
+	if ipAddress == nil {
+		return true
+	}
+	if ipv4 := ipAddress.To4(); ipv4 != nil {
+		ipAddress = ipv4
+	}
+	if ipAddress.IsPrivate() ||
+		ipAddress.IsLoopback() ||
+		ipAddress.IsLinkLocalUnicast() ||
+		ipAddress.IsLinkLocalMulticast() ||
+		ipAddress.IsInterfaceLocalMulticast() ||
+		ipAddress.IsMulticast() ||
+		ipAddress.IsUnspecified() {
+		return true
+	}
+
 	for _, network := range privateNetworks {
 		if network.Contains(ipAddress) {
 			return true
