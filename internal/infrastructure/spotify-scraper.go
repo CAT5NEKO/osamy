@@ -62,6 +62,16 @@ func (scraper *SpotifyScraper) Scrape(ctx context.Context, target *domain.Scrape
 	defer cancel()
 
 	kind, id, parseError := parseSpotifyContent(target.Path())
+	if parseError != nil && target.Hostname() == "spotify.link" {
+		redirectResponse, redirectError := scraper.webFetcher.Fetch(scrapeCtx, target.RawURL())
+		if redirectError != nil {
+			return nil, redirectError
+		}
+		defer redirectResponse.Body.Close()
+		if redirectResponse.Request != nil && redirectResponse.Request.URL != nil {
+			kind, id, parseError = parseSpotifyContent(redirectResponse.Request.URL.Path)
+		}
+	}
 	if parseError != nil {
 		return nil, parseError
 	}

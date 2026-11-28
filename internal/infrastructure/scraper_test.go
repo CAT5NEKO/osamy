@@ -58,7 +58,7 @@ func TestGeneralScraperEmbedPlayers(t *testing.T) {
 	}{
 		{
 			name:         "instagram",
-			targetURL:    "https://www.instagram.com/reel/ABC123/",
+			targetURL:    "https://www.instagram.com/username/reel/ABC123/",
 			html:         `<html><head><meta property="og:title" content="Instagram Post"><meta property="og:image" content="https://cdn.example.com/instagram.jpg"><meta name="twitter:card" content="summary_large_image"></head></html>`,
 			expectedPath: "https://www.instagram.com/reel/ABC123/embed/",
 		},

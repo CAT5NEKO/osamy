@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -51,7 +50,9 @@ func (scraper *YodobashiScraper) Scrape(ctx context.Context, target *domain.Scra
 	metadata := BuildDocumentMetadata(document)
 	pageSummary := domain.NewPageSummary(finalURL)
 	pageSummary.SetSiteName("ヨドバシ.com")
-	pageSummary.SetIcon(fmt.Sprintf("https://%s/favicon.ico", target.Hostname()))
+	if icon := metadata.Icon(); icon != "" {
+		pageSummary.SetIcon(ResolveRelativeUrl(finalURL, icon))
+	}
 
 	title := strings.TrimSpace(document.Find("#productsDetails h1").First().Text())
 	if title == "" {

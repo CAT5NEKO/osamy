@@ -35,7 +35,7 @@ func NewWikipediaScraper(webFetcher *WebFetcher) *WikipediaScraper {
 }
 
 func (scraper *WikipediaScraper) CanHandle(target *domain.ScrapeTarget) bool {
-	return target.IsWikipedia()
+	return target.IsWikipedia() && strings.HasPrefix(target.Path(), "/wiki/")
 }
 
 func (scraper *WikipediaScraper) Scrape(ctx context.Context, target *domain.ScrapeTarget) (*domain.PageSummary, error) {
@@ -75,7 +75,6 @@ func (scraper *WikipediaScraper) Scrape(ctx context.Context, target *domain.Scra
 	pageSummary.SetThumbnail(response.Thumbnail.Source)
 	pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 	pageSummary.SetSiteName("Wikipedia")
-	pageSummary.SetIcon(fmt.Sprintf("https://%s/favicon.ico", target.Hostname()))
 
 	pageSummary.Finalize()
 	if !pageSummary.HasPreviewContent() {

@@ -54,7 +54,18 @@ func (scraper *RedditScraper) Scrape(ctx context.Context, target *domain.ScrapeT
 	scrapeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	jsonPath := strings.TrimSuffix(target.Path(), "/")
+	jsonPath := target.Path()
+	if target.Hostname() == "redd.it" {
+		redirectResponse, redirectError := scraper.webFetcher.Fetch(scrapeCtx, target.RawURL())
+		if redirectError != nil {
+			return nil, redirectError
+		}
+		defer redirectResponse.Body.Close()
+		if redirectResponse.Request != nil && redirectResponse.Request.URL != nil {
+			jsonPath = redirectResponse.Request.URL.Path
+		}
+	}
+	jsonPath = strings.TrimSuffix(jsonPath, "/")
 	if jsonPath == "" {
 		jsonPath = "/"
 	}
@@ -71,15 +82,15 @@ func (scraper *RedditScraper) Scrape(ctx context.Context, target *domain.ScrapeT
 	}
 
 	pageSummary := domain.NewPageSummary(target.RawURL())
-	pageSummary.SetTitle(post.Title)
+	pageSummary.SetTitle(html.UnescapeString(post.Title))
 	if pageSummary.Title == "" {
-		pageSummary.SetTitle(post.Body)
+		pageSummary.SetTitle(html.UnescapeString(post.Body))
 	}
 	description := post.Selftext
 	if description == "" {
 		description = post.Body
 	}
-	pageSummary.SetDescription(description)
+	pageSummary.SetDescription(html.UnescapeString(description))
 	pageSummary.SetSiteName("Reddit")
 	pageSummary.SetIcon("https://www.reddit.com/favicon.ico")
 

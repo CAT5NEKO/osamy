@@ -175,6 +175,20 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 		return
 	}
 
+	if target.IsVimeo() {
+		if summary.Sitename == "" {
+			summary.SetSiteName("Vimeo")
+		}
+		return
+	}
+
+	if target.IsSoundCloud() {
+		if summary.Sitename == "" {
+			summary.SetSiteName("SoundCloud")
+		}
+		return
+	}
+
 	if isMisskeyPage(metadata, finalURL) {
 		if embedURL := misskeyEmbedUrl(finalURL); embedURL != "" {
 			summary.SetPlayer(embedURL, 0, 0)
@@ -333,12 +347,14 @@ func instagramEmbedUrl(finalURL string) string {
 		return ""
 	}
 	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	if len(parts) < 2 {
-		return ""
-	}
-	switch parts[0] {
-	case "p", "reel", "tv":
-		return fmt.Sprintf("https://www.instagram.com/%s/%s/embed/", parts[0], parts[1])
+	for index, part := range parts {
+		if index+1 >= len(parts) {
+			break
+		}
+		switch part {
+		case "p", "reel", "tv":
+			return fmt.Sprintf("https://www.instagram.com/%s/%s/embed/", part, parts[index+1])
+		}
 	}
 	return ""
 }
@@ -415,7 +431,7 @@ func (scraper *GeneralScraper) resolveFetchParameters(target *domain.ScrapeTarge
 		return target.RawURL(), false, true
 	}
 	if target.IsTikTok() {
-		return target.RawURL(), true, false
+		return target.RawURL(), false, true
 	}
 	if target.IsPixiv() {
 		return target.ReplaceHost("phixiv.net"), true, false

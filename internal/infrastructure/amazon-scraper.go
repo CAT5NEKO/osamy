@@ -3,7 +3,6 @@ package infrastructure
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -52,7 +51,9 @@ func (scraper *AmazonScraper) Scrape(ctx context.Context, target *domain.ScrapeT
 	metadata := BuildDocumentMetadata(document)
 	pageSummary := domain.NewPageSummary(finalURL)
 	pageSummary.SetSiteName("Amazon")
-	pageSummary.SetIcon(fmt.Sprintf("https://%s/favicon.ico", target.Hostname()))
+	if icon := metadata.Icon(); icon != "" {
+		pageSummary.SetIcon(ResolveRelativeUrl(finalURL, icon))
+	}
 
 	title := strings.TrimSpace(document.Find("#productTitle").First().Text())
 	if title == "" {
@@ -104,6 +105,9 @@ func extractAmazonImage(document *goquery.Document, metadata *DocumentMetadata) 
 }
 
 func largestDynamicImage(rawValue string) string {
+	if len(rawValue) > 8192 {
+		return ""
+	}
 	var images map[string][]int
 	if unmarshalError := json.Unmarshal([]byte(rawValue), &images); unmarshalError != nil {
 		return ""

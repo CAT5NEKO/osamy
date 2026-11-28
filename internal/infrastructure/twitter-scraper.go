@@ -3,7 +3,9 @@ package infrastructure
 import (
 	"context"
 	"fmt"
+	"html"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
@@ -80,18 +82,25 @@ func (scraper *TwitterScraper) scrapeViaFxTwitter(ctx context.Context, target *d
 
 	pageSummary := domain.NewPageSummary(target.RawURL())
 
-	title := fmt.Sprintf("%s (@%s)", data.Tweet.Author.Name, data.Tweet.Author.ScreenName)
+	title := "@" + data.Tweet.Author.ScreenName
+	if data.Tweet.Author.Name != "" {
+		title = fmt.Sprintf("%s (@%s)", html.UnescapeString(data.Tweet.Author.Name), data.Tweet.Author.ScreenName)
+	}
 	pageSummary.SetTitle(title)
-	pageSummary.SetDescription(data.Tweet.Text)
+	pageSummary.SetDescription(html.UnescapeString(data.Tweet.Text))
 	pageSummary.SetSiteName("X (formerly Twitter)")
 	pageSummary.SetIcon("https://abs.twimg.com/favicons/twitter.3.ico")
 
 	if len(data.Tweet.Media.Videos) > 0 {
 		video := data.Tweet.Media.Videos[0]
 		pageSummary.SetThumbnail(video.ThumbnailUrl)
+		pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 	} else if len(data.Tweet.Media.Photos) > 0 {
-		photo := data.Tweet.Media.Photos[0]
-		pageSummary.SetThumbnail(photo.Url)
+		for _, photo := range data.Tweet.Media.Photos {
+			pageSummary.Medias = append(pageSummary.Medias, photo.Url)
+		}
+		pageSummary.SetThumbnail(data.Tweet.Media.Photos[0].Url)
+		pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 	}
 
 	pageSummary.Finalize()
@@ -112,7 +121,18 @@ func (scraper *TwitterScraper) scrapeViaOGP(ctx context.Context, target *domain.
 			return nil, fetchError
 		}
 	}
+	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusServiceUnavailable {
+		discardResponse(response)
+		response, fetchError = scraper.webFetcher.FetchAsBot(scrapeCtx, target.RawURL())
+		if fetchError != nil {
+			return nil, fetchError
+		}
+	}
 	defer response.Body.Close()
+
+	if statusError := responseStatusError(response); statusError != nil {
+		return nil, statusError
+	}
 
 	document, parseError := BuildDocumentFromResponse(response)
 	if parseError != nil {
