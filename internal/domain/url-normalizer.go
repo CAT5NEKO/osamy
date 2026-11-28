@@ -24,7 +24,7 @@ var trackingQueryParameters = map[string]bool{
 func CanonicalizeUrl(rawUrl string) string {
 	trimmed := strings.TrimSpace(rawUrl)
 	parsedUrl, parseError := url.Parse(trimmed)
-	if parseError != nil {
+	if parseError != nil || parsedUrl.Scheme == "" || parsedUrl.Hostname() == "" {
 		return trimmed
 	}
 
