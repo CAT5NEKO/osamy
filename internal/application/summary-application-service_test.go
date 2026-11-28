@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -243,10 +244,35 @@ func TestGetSummaryRecoversScraperPanic(t *testing.T) {
 	service := newTestService(scraper, cache, nil)
 
 	summary, err := service.GetSummary(context.Background(), "https://example.com")
-	if err != nil {
+	if !errors.Is(err, domain.ErrUpstreamUnavailable) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if summary != nil {
 		t.Fatalf("expected nil summary")
+	}
+}
+
+func TestGetSummaryDoesNotNegativeCacheScraperErrors(t *testing.T) {
+	cache := newFakeCache()
+	scraper := &fakeScraper{err: errors.New("network failure")}
+	service := newTestService(scraper, cache, nil)
+
+	first, firstError := service.GetSummary(context.Background(), "https://example.com")
+	if !errors.Is(firstError, domain.ErrUpstreamUnavailable) {
+		t.Fatalf("unexpected first error: %v", firstError)
+	}
+	if first != nil {
+		t.Fatalf("expected nil summary")
+	}
+
+	second, secondError := service.GetSummary(context.Background(), "https://example.com")
+	if !errors.Is(secondError, domain.ErrUpstreamUnavailable) {
+		t.Fatalf("unexpected second error: %v", secondError)
+	}
+	if second != nil {
+		t.Fatalf("expected nil summary")
+	}
+	if scraper.callCount() != 2 {
+		t.Fatalf("expected 2 scrape calls, got %d", scraper.callCount())
 	}
 }

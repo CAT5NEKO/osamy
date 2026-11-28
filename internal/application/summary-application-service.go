@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -156,7 +157,7 @@ func (service *SummaryApplicationService) loadSummary(ctx context.Context, urlSt
 		defer service.domainLimiter.Release(host)
 	}
 
-	return service.fetchURL(ctx, urlStr), nil
+	return service.fetchURL(ctx, urlStr)
 }
 
 func extractHost(rawURL string) (string, error) {
@@ -171,26 +172,35 @@ func extractHost(rawURL string) (string, error) {
 	return host, nil
 }
 
-func (service *SummaryApplicationService) fetchURL(ctx context.Context, url string) *domain.PageSummary {
+func (service *SummaryApplicationService) fetchURL(ctx context.Context, url string) (*domain.PageSummary, error) {
 	scrapeTarget, err := domain.NewScrapeTarget(url)
 	if err != nil {
-		return nil
+		return nil, err
 	}
+
+	var lastError error
 
 	for _, scraper := range service.scrapers {
 		if scraper.CanHandle(scrapeTarget) {
 			scrapedSummary, scrapeError := safeScrape(scraper, ctx, scrapeTarget)
 			if scrapeError != nil {
 				log.Printf("Scraper failed for %s: %v, trying next scraper", url, scrapeError)
+				lastError = scrapeError
 				continue
 			}
 			if scrapedSummary != nil {
-				return scrapedSummary
+				return scrapedSummary, nil
 			}
 		}
 	}
 
-	return nil
+	if lastError != nil {
+		if errors.Is(lastError, domain.ErrRateLimited) || errors.Is(lastError, context.DeadlineExceeded) || errors.Is(lastError, context.Canceled) {
+			return nil, lastError
+		}
+		return nil, fmt.Errorf("%w: %v", domain.ErrUpstreamUnavailable, lastError)
+	}
+	return nil, nil
 }
 
 func safeScrape(scraper domain.ScraperDriver, ctx context.Context, target *domain.ScrapeTarget) (summary *domain.PageSummary, err error) {
