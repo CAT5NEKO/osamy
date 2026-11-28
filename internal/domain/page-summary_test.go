@@ -236,7 +236,7 @@ func TestFinalize_DoesNotUseIconAsThumbnail(t *testing.T) {
 
 func TestFinalize_CleansAndClipsText(t *testing.T) {
 	summary := NewPageSummary("https://example.com")
-	summary.SetTitle("  Hello\n\tWorld &amp; Friends  ")
+	summary.SetTitle("  Hello\n\tWorld & Friends  ")
 	summary.SetDescription(strings.Repeat("a", 400))
 	summary.Finalize()
 
@@ -309,5 +309,17 @@ func TestHasPreviewContent(t *testing.T) {
 	titled.Finalize()
 	if !titled.HasPreviewContent() {
 		t.Fatalf("expected titled summary to have content")
+	}
+}
+
+func TestFinalize_IsIdempotentForText(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetTitle("Tom &amp; Jerry")
+	summary.SetDescription("Tom &amp; Jerry")
+	summary.Finalize()
+	firstTitle := summary.Title
+	summary.Finalize()
+	if summary.Title != firstTitle {
+		t.Fatalf("title changed on second finalize: %q -> %q", firstTitle, summary.Title)
 	}
 }

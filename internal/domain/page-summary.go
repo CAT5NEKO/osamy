@@ -1,10 +1,10 @@
 package domain
 
 import (
-	"html"
 	"net/url"
 	"path"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -14,6 +14,7 @@ const (
 	MaxDescriptionRunes  = 300
 	MaxSiteNameRunes     = 100
 	MaxMediaCount        = 4
+	MaxMediaInputCount   = 20
 )
 
 const (
@@ -230,7 +231,10 @@ func (summary *PageSummary) ensureMediasConsistency() {
 func sanitizeImageList(medias []string) []string {
 	sanitizedMedias := []string{}
 	seen := map[string]bool{}
-	for _, media := range medias {
+	for index, media := range medias {
+		if index >= MaxMediaInputCount || len(sanitizedMedias) >= MaxMediaCount {
+			break
+		}
 		sanitized := sanitizeImageUrl(media)
 		if sanitized == "" || seen[sanitized] {
 			continue
@@ -326,26 +330,43 @@ func filterPlayerPermissions(allow []string) []string {
 }
 
 func cleanText(input string, maxRunes int) string {
-	decoded := html.UnescapeString(input)
-	fields := strings.Fields(decoded)
-	if len(fields) == 0 {
-		return ""
-	}
-	return clipRunes(strings.Join(fields, " "), maxRunes)
-}
-
-func clipRunes(input string, maxRunes int) string {
 	if maxRunes <= 0 {
 		return ""
 	}
-	runes := []rune(input)
-	if len(runes) <= maxRunes {
-		return input
+
+	runes := make([]rune, 0, maxRunes)
+	pendingSpace := false
+	truncated := false
+
+	for _, character := range input {
+		if unicode.IsSpace(character) {
+			if len(runes) > 0 {
+				pendingSpace = true
+			}
+			continue
+		}
+		if len(runes) >= maxRunes {
+			truncated = true
+			break
+		}
+		if pendingSpace {
+			runes = append(runes, ' ')
+			pendingSpace = false
+			if len(runes) >= maxRunes {
+				truncated = true
+				break
+			}
+		}
+		runes = append(runes, character)
 	}
-	if maxRunes == 1 {
-		return string(runes[:1])
+
+	if truncated {
+		if maxRunes == 1 {
+			return string(runes[:1])
+		}
+		return string(runes[:maxRunes-1]) + "…"
 	}
-	return string(runes[:maxRunes-1]) + "…"
+	return string(runes)
 }
 
 func hostnameFromUrl(rawUrl string) string {
