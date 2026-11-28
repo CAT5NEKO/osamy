@@ -157,6 +157,7 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 	}
 
 	if target.IsThreads() {
+		summary.ClearPlayer()
 		summary.SetSiteName("Threads")
 		return
 	}

@@ -49,6 +49,7 @@ func (scraper *ThreadsScraper) Scrape(ctx context.Context, target *domain.Scrape
 	metadata := BuildDocumentMetadata(document)
 	pageSummary := domain.NewPageSummary(finalURL)
 	applyOpenGraphMetadata(pageSummary, metadata, finalURL)
+	pageSummary.ClearPlayer()
 	pageSummary.SetSiteName("Threads")
 	if pageSummary.Icon == "" {
 		pageSummary.SetIcon("https://static.cdninstagram.com/rsrc.php/ye/r/lEu8iVizmNW.ico")

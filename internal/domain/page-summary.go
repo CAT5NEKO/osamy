@@ -136,6 +136,10 @@ func (summary *PageSummary) SetPlayerAllow(allow []string) {
 	summary.Player.Allow = filterPlayerPermissions(allow)
 }
 
+func (summary *PageSummary) ClearPlayer() {
+	summary.Player = nil
+}
+
 func (summary *PageSummary) Finalize() {
 	summary.Title = cleanText(summary.Title, MaxTitleRunes)
 	summary.Description = cleanText(summary.Description, MaxDescriptionRunes)

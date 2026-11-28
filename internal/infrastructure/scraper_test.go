@@ -315,7 +315,7 @@ func TestNitoriScraperApiFallback(t *testing.T) {
 }
 
 func TestThreadsScraperCard(t *testing.T) {
-	html := `<html><head><meta property="og:title" content="Threads Post"><meta property="og:image" content="https://cdn.example.com/threads.jpg"><meta name="twitter:card" content="summary_large_image"></head></html>`
+	html := `<html><head><meta property="og:title" content="Threads Post"><meta property="og:image" content="https://cdn.example.com/threads.jpg"><meta property="og:video" content="https://cdn.example.com/video.mp4"><meta name="twitter:card" content="summary_large_image"></head></html>`
 	fetcher := newFetcherWithHandler(t, func(request *http.Request) (*http.Response, error) {
 		return htmlTestResponse(request, html), nil
 	})
