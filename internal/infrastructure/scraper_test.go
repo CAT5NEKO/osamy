@@ -410,3 +410,39 @@ func TestFetchJSONNotFound(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestOEmbedDiscoveryRejectsExternalPlayer(t *testing.T) {
+	pageHTML := `<html><head><link rel="alternate" type="application/json+oembed" href="https://example.com/api/oembed"><meta property="og:title" content="Page"><meta property="og:image" content="https://cdn.example.com/image.jpg"></head></html>`
+	oEmbedBody := `{"type":"rich","version":"1.0","width":540,"height":300,"html":"<iframe src=\"https://evil.example/embed\" width=\"540\" height=\"300\"></iframe>"}`
+	fetcher := newFetcherWithHandler(t, func(request *http.Request) (*http.Response, error) {
+		if strings.Contains(request.URL.Path, "/api/oembed") {
+			return jsonTestResponse(request, oEmbedBody), nil
+		}
+		return htmlTestResponse(request, pageHTML), nil
+	})
+	summary := scrapeSummary(t, NewGeneralScraper(fetcher), "https://example.com/page")
+	if summary == nil {
+		t.Fatalf("summary is nil")
+	}
+	if summary.Player != nil && summary.Player.Url != nil {
+		t.Fatalf("unexpected player: %#v", summary.Player)
+	}
+}
+
+func TestOEmbedDiscoveryAllowsKnownProviderPlayer(t *testing.T) {
+	pageHTML := `<html><head><link rel="alternate" type="application/json+oembed" href="https://example.com/api/oembed"><meta property="og:title" content="Page"><meta property="og:image" content="https://cdn.example.com/image.jpg"></head></html>`
+	oEmbedBody := `{"type":"video","version":"1.0","width":540,"height":300,"html":"<iframe src=\"https://www.youtube.com/embed/abc123\" width=\"540\" height=\"300\"></iframe>"}`
+	fetcher := newFetcherWithHandler(t, func(request *http.Request) (*http.Response, error) {
+		if strings.Contains(request.URL.Path, "/api/oembed") {
+			return jsonTestResponse(request, oEmbedBody), nil
+		}
+		return htmlTestResponse(request, pageHTML), nil
+	})
+	summary := scrapeSummary(t, NewGeneralScraper(fetcher), "https://example.com/page")
+	if summary == nil {
+		t.Fatalf("summary is nil")
+	}
+	if summary.Player == nil || summary.Player.Url == nil || *summary.Player.Url != "https://www.youtube.com/embed/abc123" {
+		t.Fatalf("unexpected player: %#v", summary.Player)
+	}
+}

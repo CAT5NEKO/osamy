@@ -229,7 +229,7 @@ func (scraper *GeneralScraper) applyOEmbedPlayer(ctx context.Context, summary *d
 		return
 	}
 
-	playerURL, width, height := extractOEmbedPlayer(oEmbed)
+	playerURL, width, height := extractOEmbedPlayer(oEmbed, baseUrl)
 	if playerURL == "" {
 		return
 	}
@@ -238,7 +238,7 @@ func (scraper *GeneralScraper) applyOEmbedPlayer(ctx context.Context, summary *d
 	summary.SetPlayerAllow([]string{"autoplay", "clipboard-write", "encrypted-media", "fullscreen", "picture-in-picture", "web-share"})
 }
 
-func extractOEmbedPlayer(oEmbed generalOEmbedResponse) (string, int, int) {
+func extractOEmbedPlayer(oEmbed generalOEmbedResponse, pageUrl string) (string, int, int) {
 	document, parseError := goquery.NewDocumentFromReader(strings.NewReader(oEmbed.Html))
 	if parseError != nil {
 		return "", 0, 0
@@ -248,7 +248,7 @@ func extractOEmbedPlayer(oEmbed generalOEmbedResponse) (string, int, int) {
 	if iframeCount == 1 {
 		iframe := document.Find("iframe").First()
 		source := strings.TrimSpace(iframe.AttrOr("src", ""))
-		if !strings.HasPrefix(strings.ToLower(source), "https://") {
+		if !strings.HasPrefix(strings.ToLower(source), "https://") || !isAllowedPlayerHost(pageUrl, source) {
 			return "", 0, 0
 		}
 		width := parseDimension(iframe.AttrOr("width", ""), oEmbed.Width)
@@ -262,13 +262,40 @@ func extractOEmbedPlayer(oEmbed generalOEmbedResponse) (string, int, int) {
 	embedElement := document.Find("[data-embed-url]").First()
 	if embedElement.Length() == 1 {
 		source := strings.TrimSpace(embedElement.AttrOr("data-embed-url", ""))
-		if !strings.HasPrefix(strings.ToLower(source), "https://") {
+		if !strings.HasPrefix(strings.ToLower(source), "https://") || !isAllowedPlayerHost(pageUrl, source) {
 			return "", 0, 0
 		}
 		return source, 0, 400
 	}
 
 	return "", 0, 0
+}
+
+func isAllowedPlayerHost(pageUrl string, playerUrl string) bool {
+	page, pageError := url.Parse(pageUrl)
+	player, playerError := url.Parse(playerUrl)
+	if pageError != nil || playerError != nil || player.Hostname() == "" {
+		return false
+	}
+	if !domain.IsAllowedTargetPort(player.Port()) {
+		return false
+	}
+
+	pageHost := strings.ToLower(page.Hostname())
+	playerHost := strings.ToLower(player.Hostname())
+	if pageHost == playerHost || isSubdomainOf(playerHost, pageHost) || isSubdomainOf(pageHost, playerHost) {
+		return true
+	}
+	for _, allowedHost := range allowedOEmbedHosts {
+		if playerHost == allowedHost || isSubdomainOf(playerHost, allowedHost) {
+			return true
+		}
+	}
+	return false
+}
+
+func isSubdomainOf(hostname string, domain string) bool {
+	return hostname != "" && strings.HasSuffix(hostname, "."+domain)
 }
 
 func parseDimension(value string, fallback int) int {
@@ -291,6 +318,9 @@ func isAllowedOEmbedUrl(pageUrl string, oEmbedUrl string) bool {
 	}
 	scheme := strings.ToLower(oEmbed.Scheme)
 	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	if !domain.IsAllowedTargetPort(oEmbed.Port()) {
 		return false
 	}
 

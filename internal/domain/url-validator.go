@@ -32,13 +32,26 @@ func init() {
 		"fc00::/7",
 		"fe80::/10",
 		"ff00::/8",
+		"64:ff9b::/96",
+		"64:ff9b:1::/48",
+		"100::/64",
+		"2001::/32",
+		"2001:2::/48",
+		"2001:10::/28",
+		"2001:20::/28",
 		"2001:db8::/32",
+		"2002::/16",
+		"3fff::/20",
 	}
 
 	for _, cidr := range privateCidrs {
 		_, network, _ := net.ParseCIDR(cidr)
 		privateNetworks = append(privateNetworks, network)
 	}
+}
+
+func IsAllowedTargetPort(port string) bool {
+	return port == "" || port == "80" || port == "443"
 }
 
 func ValidateTargetUrl(targetUrl string) error {
@@ -65,6 +78,9 @@ func ValidateTargetUrl(targetUrl string) error {
 	hostname := parsedUrl.Hostname()
 	if hostname == "" {
 		return fmt.Errorf("empty hostname")
+	}
+	if !IsAllowedTargetPort(parsedUrl.Port()) {
+		return fmt.Errorf("unsupported port")
 	}
 
 	if IsPrivateHostname(hostname) {

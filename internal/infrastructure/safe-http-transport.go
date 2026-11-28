@@ -24,6 +24,9 @@ func NewSafeHttpTransport() *http.Transport {
 			if splitError != nil {
 				return nil, fmt.Errorf("invalid address: %s", address)
 			}
+			if !domain.IsAllowedTargetPort(port) {
+				return nil, fmt.Errorf("connection to port %s is blocked", port)
+			}
 
 			resolvedAddresses, lookupError := net.DefaultResolver.LookupIPAddr(ctx, host)
 			if lookupError != nil {
@@ -67,9 +70,16 @@ func NewSafeRedirectPolicy() func(request *http.Request, via []*http.Request) er
 			return fmt.Errorf("stopped after %d redirects", MaxRedirectCount)
 		}
 
+		if request.URL.User != nil {
+			return fmt.Errorf("redirect with user information is blocked")
+		}
+
 		redirectHostname := request.URL.Hostname()
 		if domain.IsPrivateHostname(redirectHostname) {
 			return fmt.Errorf("redirect to private address is blocked")
+		}
+		if !domain.IsAllowedTargetPort(request.URL.Port()) {
+			return fmt.Errorf("redirect to unsupported port is blocked")
 		}
 
 		scheme := request.URL.Scheme
