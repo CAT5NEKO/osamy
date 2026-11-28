@@ -2,13 +2,20 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
+func newTestDomainRateLimiter(maxPerDomain int, cooldown time.Duration) *DomainRateLimiter {
+	return NewDomainRateLimiterWithLimit(maxPerDomain, cooldown, DefaultDomainMaxEntries, 0)
+}
+
 func TestDomainRateLimiterAcquireRelease(t *testing.T) {
-	limiter := NewDomainRateLimiter(2, time.Minute)
+	limiter := newTestDomainRateLimiter(2, time.Minute)
 	defer limiter.Stop()
 
 	host := "example.com"
@@ -28,7 +35,7 @@ func TestDomainRateLimiterAcquireRelease(t *testing.T) {
 }
 
 func TestDomainRateLimiterCooldown(t *testing.T) {
-	limiter := NewDomainRateLimiter(5, 100*time.Millisecond)
+	limiter := newTestDomainRateLimiter(5, 100*time.Millisecond)
 	defer limiter.Stop()
 
 	host := "example.com"
@@ -42,7 +49,7 @@ func TestDomainRateLimiterCooldown(t *testing.T) {
 }
 
 func TestDomainRateLimiterCooldownExpires(t *testing.T) {
-	limiter := NewDomainRateLimiter(5, 50*time.Millisecond)
+	limiter := newTestDomainRateLimiter(5, 50*time.Millisecond)
 	defer limiter.Stop()
 
 	host := "example.com"
@@ -59,7 +66,7 @@ func TestDomainRateLimiterCooldownExpires(t *testing.T) {
 }
 
 func TestDomainRateLimiterMultipleHosts(t *testing.T) {
-	limiter := NewDomainRateLimiter(2, time.Minute)
+	limiter := newTestDomainRateLimiter(2, time.Minute)
 	defer limiter.Stop()
 
 	err := limiter.Acquire(context.Background(), "host-a.com")
@@ -77,7 +84,7 @@ func TestDomainRateLimiterMultipleHosts(t *testing.T) {
 }
 
 func TestDomainRateLimiterSelectiveCooldown(t *testing.T) {
-	limiter := NewDomainRateLimiter(5, time.Minute)
+	limiter := newTestDomainRateLimiter(5, time.Minute)
 	defer limiter.Stop()
 
 	limiter.ReportRateLimited("badhost.com", 0)
@@ -95,7 +102,7 @@ func TestDomainRateLimiterSelectiveCooldown(t *testing.T) {
 }
 
 func TestDomainRateLimiterConcurrentLimit(t *testing.T) {
-	limiter := NewDomainRateLimiter(3, time.Minute)
+	limiter := newTestDomainRateLimiter(3, time.Minute)
 	defer limiter.Stop()
 
 	host := "example.com"
@@ -121,7 +128,7 @@ func TestDomainRateLimiterConcurrentLimit(t *testing.T) {
 }
 
 func TestDomainRateLimiterConcurrentAccess(t *testing.T) {
-	limiter := NewDomainRateLimiter(10, time.Minute)
+	limiter := newTestDomainRateLimiter(10, time.Minute)
 	defer limiter.Stop()
 
 	host := "example.com"
@@ -145,7 +152,7 @@ func TestDomainRateLimiterConcurrentAccess(t *testing.T) {
 }
 
 func TestDomainRateLimiterExtraReleaseDoesNotBlock(t *testing.T) {
-	limiter := NewDomainRateLimiter(1, time.Minute)
+	limiter := newTestDomainRateLimiter(1, time.Minute)
 	defer limiter.Stop()
 
 	host := "example.com"
@@ -165,5 +172,88 @@ func TestDomainRateLimiterExtraReleaseDoesNotBlock(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatalf("extra release blocked")
+	}
+}
+
+func TestDomainRateLimiterSpacesRequests(t *testing.T) {
+	limiter := NewDomainRateLimiterWithLimit(5, time.Minute, 10, 50*time.Millisecond)
+	defer limiter.Stop()
+
+	host := "example.com"
+	start := time.Now()
+	if acquireError := limiter.Acquire(context.Background(), host); acquireError != nil {
+		t.Fatalf("first acquire failed: %v", acquireError)
+	}
+	limiter.Release(host)
+	if acquireError := limiter.Acquire(context.Background(), host); acquireError != nil {
+		t.Fatalf("second acquire failed: %v", acquireError)
+	}
+	limiter.Release(host)
+
+	if elapsed := time.Since(start); elapsed < 50*time.Millisecond {
+		t.Fatalf("expected requests to be spaced, elapsed %s", elapsed)
+	}
+}
+
+func TestDomainRateLimiterDoesNotDelayDifferentDomains(t *testing.T) {
+	limiter := NewDomainRateLimiterWithLimit(5, time.Minute, 10, time.Second)
+	defer limiter.Stop()
+
+	start := time.Now()
+	if acquireError := limiter.Acquire(context.Background(), "one.example"); acquireError != nil {
+		t.Fatalf("first acquire failed: %v", acquireError)
+	}
+	limiter.Release("one.example")
+	if acquireError := limiter.Acquire(context.Background(), "two.example"); acquireError != nil {
+		t.Fatalf("second acquire failed: %v", acquireError)
+	}
+	limiter.Release("two.example")
+
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Fatalf("different domains should not be delayed, elapsed %s", elapsed)
+	}
+}
+
+func TestDomainRateLimiterCancelsWhileWaiting(t *testing.T) {
+	limiter := NewDomainRateLimiterWithLimit(5, time.Minute, 10, time.Second)
+	defer limiter.Stop()
+
+	host := "example.com"
+	if acquireError := limiter.Acquire(context.Background(), host); acquireError != nil {
+		t.Fatalf("first acquire failed: %v", acquireError)
+	}
+	limiter.Release(host)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if acquireError := limiter.Acquire(ctx, host); acquireError == nil {
+		t.Fatalf("expected context cancellation")
+	}
+}
+
+func TestDomainRateLimiterQueueFull(t *testing.T) {
+	limiter := NewDomainRateLimiterWithLimit(10, time.Minute, 10, 100*time.Millisecond)
+	limiter.maxWait = 50 * time.Millisecond
+	defer limiter.Stop()
+
+	host := "example.com"
+	if acquireError := limiter.Acquire(context.Background(), host); acquireError != nil {
+		t.Fatalf("first acquire failed: %v", acquireError)
+	}
+	limiter.Release(host)
+
+	if acquireError := limiter.Acquire(context.Background(), host); !errors.Is(acquireError, domain.ErrRateLimited) {
+		t.Fatalf("expected rate limited error, got %v", acquireError)
+	}
+}
+
+func TestDomainRateLimiterCooldownErrorIsRateLimited(t *testing.T) {
+	limiter := newTestDomainRateLimiter(5, time.Minute)
+	defer limiter.Stop()
+
+	host := "example.com"
+	limiter.ReportRateLimited(host, 0)
+	if acquireError := limiter.Acquire(context.Background(), host); !errors.Is(acquireError, domain.ErrRateLimited) {
+		t.Fatalf("expected rate limited error, got %v", acquireError)
 	}
 }

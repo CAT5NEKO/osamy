@@ -44,6 +44,7 @@ func main() {
 	maxConcurrency := parseBoundedIntEnv("MAX_CONCURRENCY", 16, 1, 128)
 	perDomainMaxConcurrency := parseBoundedIntEnv("PER_DOMAIN_MAX_CONCURRENCY", 4, 1, 16)
 	domainCooldownSeconds := parseBoundedIntEnv("DOMAIN_COOLDOWN_SECONDS", 30, 1, 600)
+	perDomainMinIntervalMs := parseBoundedIntEnv("PER_DOMAIN_MIN_INTERVAL_MS", 1000, 0, 60000)
 	cacheTtlSeconds := parseBoundedIntEnv("CACHE_TTL_SECONDS", 86400, 60, 604800)
 	maxCacheEntries := parseBoundedIntEnv("MAX_CACHE_ENTRIES", 10000, 100, 1000000)
 	maxDomainEntries := parseBoundedIntEnv("MAX_DOMAIN_ENTRIES", 10000, 100, 1000000)
@@ -74,6 +75,7 @@ func main() {
 		perDomainMaxConcurrency,
 		time.Duration(domainCooldownSeconds)*time.Second,
 		maxDomainEntries,
+		time.Duration(perDomainMinIntervalMs)*time.Millisecond,
 	)
 
 	safeTransport := infrastructure.NewSafeHttpTransport()

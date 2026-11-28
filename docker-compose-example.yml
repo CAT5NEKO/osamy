@@ -5,7 +5,6 @@
 # Redisとpprofはホストへ公開しない構成にしています。
 # リバースプロキシ配下では TRUSTED_PROXIES を必ず環境に合わせて設定してください。
 
-version: "3.8"
 services:
   app:
     build: .
@@ -31,6 +30,10 @@ services:
 
       # 同一ドメインへの同時取得数。
       - PER_DOMAIN_MAX_CONCURRENCY=4
+
+      # 同一ドメインへの最小リクエスト間隔（ミリ秒）。
+      # 0で間隔制限を無効化します。相手先への負荷を抑えるため、通常は1000前後を推奨します。
+      - PER_DOMAIN_MIN_INTERVAL_MS=1000
 
       # 上流が429/503を返したときのクールダウン（秒）。
       - DOMAIN_COOLDOWN_SECONDS=30

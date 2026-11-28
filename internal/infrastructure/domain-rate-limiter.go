@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 const (
 	DefaultPerDomainMaxConcurrency = 5
 	DefaultDomainCooldownDuration  = 30 * time.Second
 	DefaultDomainMaxEntries        = 10000
+	DefaultDomainMinInterval       = 1 * time.Second
+	DefaultDomainMaxWait           = 5 * time.Second
 	domainLimiterCleanupInterval   = 1 * time.Minute
 )
 
@@ -20,6 +24,8 @@ type DomainRateLimiter struct {
 	maxPerDomain     int
 	cooldownDuration time.Duration
 	maxDomains       int
+	minInterval      time.Duration
+	maxWait          time.Duration
 	stopChannel      chan struct{}
 	stopOnce         sync.Once
 }
@@ -27,14 +33,15 @@ type DomainRateLimiter struct {
 type domainState struct {
 	sem           chan struct{}
 	cooldownUntil time.Time
+	nextAllowed   time.Time
 	refCount      int
 }
 
 func NewDomainRateLimiter(maxPerDomain int, cooldownDuration time.Duration) *DomainRateLimiter {
-	return NewDomainRateLimiterWithLimit(maxPerDomain, cooldownDuration, DefaultDomainMaxEntries)
+	return NewDomainRateLimiterWithLimit(maxPerDomain, cooldownDuration, DefaultDomainMaxEntries, DefaultDomainMinInterval)
 }
 
-func NewDomainRateLimiterWithLimit(maxPerDomain int, cooldownDuration time.Duration, maxDomains int) *DomainRateLimiter {
+func NewDomainRateLimiterWithLimit(maxPerDomain int, cooldownDuration time.Duration, maxDomains int, minInterval time.Duration) *DomainRateLimiter {
 	if maxPerDomain <= 0 {
 		maxPerDomain = DefaultPerDomainMaxConcurrency
 	}
@@ -44,11 +51,16 @@ func NewDomainRateLimiterWithLimit(maxPerDomain int, cooldownDuration time.Durat
 	if maxDomains <= 0 {
 		maxDomains = DefaultDomainMaxEntries
 	}
+	if minInterval < 0 {
+		minInterval = 0
+	}
 	limiter := &DomainRateLimiter{
 		domains:          make(map[string]*domainState),
 		maxPerDomain:     maxPerDomain,
 		cooldownDuration: cooldownDuration,
 		maxDomains:       maxDomains,
+		minInterval:      minInterval,
+		maxWait:          DefaultDomainMaxWait,
 		stopChannel:      make(chan struct{}),
 	}
 	go limiter.cleanupLoop()
@@ -77,13 +89,38 @@ func (l *DomainRateLimiter) Acquire(ctx context.Context, host string) error {
 		}
 		l.domains[host] = state
 	}
-	if time.Now().Before(state.cooldownUntil) {
+
+	now := time.Now()
+	if now.Before(state.cooldownUntil) {
 		remaining := time.Until(state.cooldownUntil).Round(time.Second)
 		l.mutex.Unlock()
-		return fmt.Errorf("domain %s is rate limited (cooldown %s remaining)", host, remaining)
+		return fmt.Errorf("%w: domain %s cooldown %s remaining", domain.ErrRateLimited, host, remaining)
 	}
+
+	waitDuration := state.nextAllowed.Sub(now)
+	if waitDuration < 0 {
+		waitDuration = 0
+	}
+	if waitDuration > l.maxWait {
+		l.mutex.Unlock()
+		return fmt.Errorf("%w: domain %s queue is full", domain.ErrRateLimited, host)
+	}
+	state.nextAllowed = now.Add(waitDuration).Add(l.minInterval)
 	state.refCount++
 	l.mutex.Unlock()
+
+	if waitDuration > 0 {
+		timer := time.NewTimer(waitDuration)
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			timer.Stop()
+			l.mutex.Lock()
+			state.refCount--
+			l.mutex.Unlock()
+			return ctx.Err()
+		}
+	}
 
 	select {
 	case state.sem <- struct{}{}:
@@ -129,6 +166,9 @@ func (l *DomainRateLimiter) ReportRateLimited(host string, cooldown time.Duratio
 		l.domains[host] = state
 	}
 	state.cooldownUntil = time.Now().Add(cooldown)
+	if state.nextAllowed.Before(state.cooldownUntil) {
+		state.nextAllowed = state.cooldownUntil
+	}
 	l.mutex.Unlock()
 }
 
