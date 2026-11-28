@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	cacheKeyPrefix     = "osamy:v2:"
+	cacheKeyPrefix     = "osamy:v3:"
 	MaxCacheValueBytes = 64 * 1024
 )
 
