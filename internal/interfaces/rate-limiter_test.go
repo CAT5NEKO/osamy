@@ -7,29 +7,59 @@ import (
 	"time"
 )
 
-func TestExtractClientIpFromForwardedFor(t *testing.T) {
+func TestExtractClientIpFromTrustedForwardedFor(t *testing.T) {
+	limiter := NewRateLimiterWithTrustedProxies(10, time.Minute, 10, []string{"10.0.0.0/8"})
+	defer limiter.Stop()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.RemoteAddr = "10.0.0.1:1234"
 	request.Header.Set("X-Forwarded-For", "1.2.3.4, 5.6.7.8")
-	if got := extractClientIp(request); got != "1.2.3.4" {
+	if got := limiter.clientIp(request); got != "1.2.3.4" {
+		t.Fatalf("unexpected client ip: %s", got)
+	}
+}
+
+func TestExtractClientIpIgnoresForwardedForFromUntrustedProxy(t *testing.T) {
+	limiter := NewRateLimiterWithTrustedProxies(10, time.Minute, 10, []string{"10.0.0.0/8"})
+	defer limiter.Stop()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.RemoteAddr = "8.8.8.8:1234"
+	request.Header.Set("X-Forwarded-For", "1.2.3.4")
+	request.Header.Set("CF-Connecting-IP", "5.6.7.8")
+	if got := limiter.clientIp(request); got != "8.8.8.8" {
+		t.Fatalf("unexpected client ip: %s", got)
+	}
+}
+
+func TestExtractClientIpPrefersCloudflareHeader(t *testing.T) {
+	limiter := NewRateLimiterWithTrustedProxies(10, time.Minute, 10, []string{"10.0.0.0/8"})
+	defer limiter.Stop()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.RemoteAddr = "10.0.0.1:1234"
+	request.Header.Set("X-Forwarded-For", "1.2.3.4")
+	request.Header.Set("CF-Connecting-IP", "5.6.7.8")
+	if got := limiter.clientIp(request); got != "5.6.7.8" {
 		t.Fatalf("unexpected client ip: %s", got)
 	}
 }
 
 func TestExtractClientIpIgnoresInvalidForwardedFor(t *testing.T) {
+	limiter := NewRateLimiterWithTrustedProxies(10, time.Minute, 10, []string{"10.0.0.0/8"})
+	defer limiter.Stop()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.RemoteAddr = "10.0.0.1:1234"
 	request.Header.Set("X-Forwarded-For", "not-an-ip")
 	request.Header.Set("X-Real-IP", "9.9.9.9")
-	if got := extractClientIp(request); got != "9.9.9.9" {
+	if got := limiter.clientIp(request); got != "9.9.9.9" {
 		t.Fatalf("unexpected client ip: %s", got)
 	}
 }
 
 func TestExtractClientIpFallsBackToRemoteAddr(t *testing.T) {
+	limiter := NewRateLimiterWithTrustedProxies(10, time.Minute, 10, nil)
+	defer limiter.Stop()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.RemoteAddr = "10.0.0.1:1234"
-	if got := extractClientIp(request); got != "10.0.0.1" {
+	if got := limiter.clientIp(request); got != "10.0.0.1" {
 		t.Fatalf("unexpected client ip: %s", got)
 	}
 }

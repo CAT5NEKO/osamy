@@ -20,6 +20,7 @@ type RateLimiter struct {
 	windowDuration       time.Duration
 	maxEntries           int
 	entries              map[string]*RateLimiterEntry
+	trustedProxies       []*net.IPNet
 	mutex                sync.Mutex
 	stopChannel          chan struct{}
 	stopOnce             sync.Once
@@ -27,6 +28,22 @@ type RateLimiter struct {
 
 func NewRateLimiter(maxRequestsPerWindow int, windowDuration time.Duration) *RateLimiter {
 	return NewRateLimiterWithLimit(maxRequestsPerWindow, windowDuration, DefaultRateLimiterMaxEntries)
+}
+
+func NewRateLimiterWithTrustedProxies(maxRequestsPerWindow int, windowDuration time.Duration, maxEntries int, trustedProxyCidrs []string) *RateLimiter {
+	limiter := NewRateLimiterWithLimit(maxRequestsPerWindow, windowDuration, maxEntries)
+	for _, cidr := range trustedProxyCidrs {
+		trimmed := strings.TrimSpace(cidr)
+		if trimmed == "" {
+			continue
+		}
+		_, network, parseError := net.ParseCIDR(trimmed)
+		if parseError != nil {
+			continue
+		}
+		limiter.trustedProxies = append(limiter.trustedProxies, network)
+	}
+	return limiter
 }
 
 func NewRateLimiterWithLimit(maxRequestsPerWindow int, windowDuration time.Duration, maxEntries int) *RateLimiter {
@@ -89,7 +106,7 @@ func (limiter *RateLimiter) IsAllowed(clientIdentifier string) bool {
 
 func (limiter *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		clientIp := extractClientIp(request)
+		clientIp := limiter.clientIp(request)
 
 		if !limiter.IsAllowed(clientIp) {
 			writer.Header().Set("Retry-After", "60")
@@ -125,23 +142,53 @@ func (limiter *RateLimiter) removeExpiredLocked(now time.Time) {
 	}
 }
 
-func extractClientIp(request *http.Request) string {
-	forwarded := request.Header.Get("X-Forwarded-For")
-	if forwarded != "" {
-		firstForwarded := strings.TrimSpace(strings.Split(forwarded, ",")[0])
-		if net.ParseIP(firstForwarded) != nil {
-			return firstForwarded
+func (limiter *RateLimiter) clientIp(request *http.Request) string {
+	remoteIp := remoteAddress(request.RemoteAddr)
+	if remoteIp != nil && limiter.isTrustedProxy(remoteIp) {
+		if cloudflareIp := parseIp(request.Header.Get("CF-Connecting-IP")); cloudflareIp != nil {
+			return cloudflareIp.String()
+		}
+		if forwardedIp := firstForwardedIp(request.Header.Get("X-Forwarded-For")); forwardedIp != "" {
+			return forwardedIp
+		}
+		if realIp := parseIp(request.Header.Get("X-Real-IP")); realIp != nil {
+			return realIp.String()
 		}
 	}
 
-	realIp := strings.TrimSpace(request.Header.Get("X-Real-IP"))
-	if net.ParseIP(realIp) != nil {
-		return realIp
+	if remoteIp != nil {
+		return remoteIp.String()
 	}
+	return request.RemoteAddr
+}
 
-	host, _, splitError := net.SplitHostPort(request.RemoteAddr)
-	if splitError != nil {
-		return request.RemoteAddr
+func (limiter *RateLimiter) isTrustedProxy(ipAddress net.IP) bool {
+	for _, network := range limiter.trustedProxies {
+		if network.Contains(ipAddress) {
+			return true
+		}
 	}
-	return host
+	return false
+}
+
+func remoteAddress(remoteAddr string) net.IP {
+	host, _, splitError := net.SplitHostPort(remoteAddr)
+	if splitError != nil {
+		return net.ParseIP(remoteAddr)
+	}
+	return net.ParseIP(host)
+}
+
+func parseIp(value string) net.IP {
+	return net.ParseIP(strings.TrimSpace(value))
+}
+
+func firstForwardedIp(forwarded string) string {
+	for _, part := range strings.Split(forwarded, ",") {
+		ipAddress := parseIp(part)
+		if ipAddress != nil {
+			return ipAddress.String()
+		}
+	}
+	return ""
 }

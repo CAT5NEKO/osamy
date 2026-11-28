@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -53,7 +54,9 @@ func main() {
 	var inMemoryCache *infrastructure.InMemoryCacheRepository
 
 	redisClient := redis.NewClient(&redis.Options{
-		Addr: redisURL,
+		Addr:     redisURL,
+		Password: os.Getenv("REDIS_PASSWORD"),
+		DB:       parseBoundedIntEnv("REDIS_DB", 0, 0, 15),
 	})
 
 	pingContext, cancelPing := context.WithTimeout(context.Background(), 2*time.Second)
@@ -116,7 +119,8 @@ func main() {
 	summaryHandler := interfaces.NewSummaryHandler(summaryService)
 	healthHandler := interfaces.NewHealthHandler()
 
-	rateLimiter := interfaces.NewRateLimiterWithLimit(600, 1*time.Minute, 100000)
+	trustedProxies := strings.Split(os.Getenv("TRUSTED_PROXIES"), ",")
+	rateLimiter := interfaces.NewRateLimiterWithTrustedProxies(600, 1*time.Minute, 100000, trustedProxies)
 
 	mux := http.NewServeMux()
 	mux.Handle("/", rateLimiter.Middleware(summaryHandler))
@@ -143,6 +147,7 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 * 1024,
 	}
 
 	listener, listenError := net.Listen("tcp", address)
