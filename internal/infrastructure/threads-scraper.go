@@ -55,7 +55,7 @@ func (scraper *ThreadsScraper) Scrape(ctx context.Context, target *domain.Scrape
 	}
 
 	if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
-		pageSummary.SetPlayer(embedURL, 0, 0)
+		pageSummary.SetPlayer(embedURL, 0, 600)
 		pageSummary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 	}
 

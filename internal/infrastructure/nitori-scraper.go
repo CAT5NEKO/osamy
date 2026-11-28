@@ -128,7 +128,7 @@ func (scraper *NitoriScraper) scrapeViaApi(ctx context.Context, targetUrl, produ
 	summary.SetTitle(apiResponse.SkuData.Name)
 	summary.SetSiteName("ニトリネット")
 	if len(apiResponse.SkuData.MediasList) > 0 {
-		summary.SetThumbnail(apiResponse.SkuData.MediasList[0].URL)
+		summary.SetThumbnail(ResolveRelativeUrl(targetUrl, apiResponse.SkuData.MediasList[0].URL))
 		summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 	}
 

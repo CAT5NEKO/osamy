@@ -129,7 +129,7 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 		summary.SetSiteName("Instagram")
 		summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 		if embedURL := instagramEmbedUrl(finalURL); embedURL != "" {
-			summary.SetPlayer(embedURL, 0, 0)
+			summary.SetPlayer(embedURL, 0, 600)
 			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
 		return
@@ -153,7 +153,7 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 	if target.IsThreads() {
 		summary.SetSiteName("Threads")
 		if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
-			summary.SetPlayer(embedURL, 0, 0)
+			summary.SetPlayer(embedURL, 0, 600)
 			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
 		return
@@ -191,7 +191,7 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 
 	if isMisskeyPage(metadata, finalURL) {
 		if embedURL := misskeyEmbedUrl(finalURL); embedURL != "" {
-			summary.SetPlayer(embedURL, 0, 0)
+			summary.SetPlayer(embedURL, 0, 600)
 			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
 	}
