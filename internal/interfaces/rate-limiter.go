@@ -30,6 +30,12 @@ func NewRateLimiter(maxRequestsPerWindow int, windowDuration time.Duration) *Rat
 }
 
 func NewRateLimiterWithLimit(maxRequestsPerWindow int, windowDuration time.Duration, maxEntries int) *RateLimiter {
+	if maxRequestsPerWindow <= 0 {
+		maxRequestsPerWindow = 1
+	}
+	if windowDuration <= 0 {
+		windowDuration = time.Minute
+	}
 	if maxEntries <= 0 {
 		maxEntries = DefaultRateLimiterMaxEntries
 	}
