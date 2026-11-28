@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 type RedisCacheRepository struct {

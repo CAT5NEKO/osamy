@@ -1,4 +1,4 @@
-module github.com/user/osamy
+module github.com/CAT5NEKO/osamy
 
 go 1.25.0
 

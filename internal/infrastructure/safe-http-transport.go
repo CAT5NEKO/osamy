@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 const MaxRedirectCount = 5

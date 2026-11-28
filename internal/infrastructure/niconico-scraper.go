@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 type NicoNicoScraper struct {

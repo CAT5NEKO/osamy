@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 type GeneralScraper struct {

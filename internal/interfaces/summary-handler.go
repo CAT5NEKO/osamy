@@ -5,8 +5,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/user/osamy/internal/application"
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/application"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 type SummaryHandler struct {

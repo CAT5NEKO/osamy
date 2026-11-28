@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 	"golang.org/x/net/html/charset"
 	"golang.org/x/text/transform"
 )

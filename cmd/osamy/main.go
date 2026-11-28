@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/user/osamy/internal/application"
-	"github.com/user/osamy/internal/domain"
-	"github.com/user/osamy/internal/infrastructure"
-	"github.com/user/osamy/internal/interfaces"
+	"github.com/CAT5NEKO/osamy/internal/application"
+	"github.com/CAT5NEKO/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/infrastructure"
+	"github.com/CAT5NEKO/osamy/internal/interfaces"
 )
 
 func parseIntEnv(key string, defaultVal int) int {

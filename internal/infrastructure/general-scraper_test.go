@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/user/osamy/internal/domain"
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 func loadFixture(t *testing.T, name string) string {
