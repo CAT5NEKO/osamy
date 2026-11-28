@@ -18,10 +18,10 @@ func TestEnsureAbsoluteUrl(t *testing.T) {
 		{input: "/images/a.jpg", origin: "https://origin.example", expect: "https://origin.example/images/a.jpg"},
 	}
 
-	for _, tc := range cases {
-		got := EnsureAbsoluteUrl(tc.input, tc.origin)
-		if got != tc.expect {
-			t.Fatalf("unexpected url: got %s want %s", got, tc.expect)
+	for _, testCase := range cases {
+		got := EnsureAbsoluteUrl(testCase.input, testCase.origin)
+		if got != testCase.expect {
+			t.Fatalf("unexpected url: got %s want %s", got, testCase.expect)
 		}
 	}
 }
@@ -39,35 +39,10 @@ func TestResolveRelativeUrl_ErrorCases(t *testing.T) {
 		{name: "invalid relative", base: "https://example.com", relative: "://invalid", expect: ""},
 	}
 
-	for _, tc := range cases {
-		got := ResolveRelativeUrl(tc.base, tc.relative)
-		if got != tc.expect {
-			t.Fatalf("%s: unexpected result: got %q want %q", tc.name, got, tc.expect)
-		}
-	}
-}
-
-func TestResolveFileFriendlyDescription(t *testing.T) {
-	cases := []struct {
-		name      string
-		mediaType string
-		targetURL string
-		expect    string
-	}{
-		{name: "pdf MIME", mediaType: "application/pdf", targetURL: "https://example.com/file", expect: "PDF Document"},
-		{name: "pdf extension", mediaType: "", targetURL: "https://example.com/file.pdf", expect: "PDF Document"},
-		{name: "excel MIME", mediaType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", targetURL: "https://example.com/file", expect: "Excel Spreadsheet"},
-		{name: "word MIME", mediaType: "application/msword", targetURL: "https://example.com/file", expect: "Word Document"},
-		{name: "ppt MIME", mediaType: "application/vnd.ms-powerpoint", targetURL: "https://example.com/file", expect: "PowerPoint Presentation"},
-		{name: "pptx extension", mediaType: "", targetURL: "https://example.com/file.pptx", expect: "PowerPoint Presentation"},
-		{name: "binary octet-stream", mediaType: "application/octet-stream", targetURL: "https://example.com/file", expect: "Binary File"},
-		{name: "unknown MIME", mediaType: "application/x-some-format", targetURL: "https://example.com/file.xyz", expect: ""},
-	}
-
-	for _, tc := range cases {
-		got := resolveFileFriendlyDescription(tc.mediaType, tc.targetURL)
-		if got != tc.expect {
-			t.Fatalf("%s: unexpected result: got %q want %q", tc.name, got, tc.expect)
+	for _, testCase := range cases {
+		got := ResolveRelativeUrl(testCase.base, testCase.relative)
+		if got != testCase.expect {
+			t.Fatalf("%s: unexpected result: got %q want %q", testCase.name, got, testCase.expect)
 		}
 	}
 }
@@ -81,21 +56,33 @@ func TestDetectContentKind(t *testing.T) {
 		name       string
 		response   *http.Response
 		targetURL  string
+		prefix     []byte
 		expectKind ContentKind
 	}{
 		{name: "pdf content-type", response: buildResponse("application/pdf"), targetURL: "https://example.com/file", expectKind: ContentKindPDF},
 		{name: "pdf extension", response: buildResponse(""), targetURL: "https://example.com/file.pdf", expectKind: ContentKindPDF},
 		{name: "word extension", response: buildResponse(""), targetURL: "https://example.com/file.docx", expectKind: ContentKindWord},
-		{name: "ppt extension", response: buildResponse(""), targetURL: "https://example.com/file.pptx", expectKind: ContentKindFile},
-		{name: "ppt content-type", response: buildResponse("application/vnd.openxmlformats-officedocument.presentationml.presentation"), targetURL: "https://example.com/file", expectKind: ContentKindFile},
+		{name: "ppt extension", response: buildResponse(""), targetURL: "https://example.com/file.pptx", expectKind: ContentKindPresentation},
+		{name: "ppt content-type", response: buildResponse("application/vnd.openxmlformats-officedocument.presentationml.presentation"), targetURL: "https://example.com/file", expectKind: ContentKindPresentation},
 		{name: "binary octet-stream", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", expectKind: ContentKindFile},
 		{name: "html content-type", response: buildResponse("text/html"), targetURL: "https://example.com/page", expectKind: ContentKindHTML},
+		{name: "text plain", response: buildResponse("text/plain"), targetURL: "https://example.com/file", prefix: []byte("hello"), expectKind: ContentKindText},
+		{name: "csv", response: buildResponse("text/csv"), targetURL: "https://example.com/file", expectKind: ContentKindSpreadsheet},
+		{name: "json", response: buildResponse("application/json"), targetURL: "https://example.com/file", expectKind: ContentKindText},
+		{name: "image", response: buildResponse("image/png"), targetURL: "https://example.com/file", expectKind: ContentKindImage},
+		{name: "video", response: buildResponse("video/mp4"), targetURL: "https://example.com/file", expectKind: ContentKindVideo},
+		{name: "audio", response: buildResponse("audio/mpeg"), targetURL: "https://example.com/file", expectKind: ContentKindAudio},
+		{name: "zip", response: buildResponse("application/zip"), targetURL: "https://example.com/file", expectKind: ContentKindArchive},
+		{name: "epub", response: buildResponse("application/epub+zip"), targetURL: "https://example.com/file", expectKind: ContentKindEbook},
+		{name: "html sniff", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", prefix: []byte("<!doctype html><html></html>"), expectKind: ContentKindHTML},
+		{name: "pdf magic", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", prefix: []byte("%PDF-1.7"), expectKind: ContentKindPDF},
+		{name: "png magic", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", prefix: []byte("\x89PNG\r\n"), expectKind: ContentKindImage},
 	}
 
-	for _, tc := range cases {
-		got := DetectContentKind(tc.response, tc.targetURL)
-		if got != tc.expectKind {
-			t.Fatalf("%s: unexpected content kind: got %s want %s", tc.name, got, tc.expectKind)
+	for _, testCase := range cases {
+		got := DetectContentKind(testCase.response, testCase.targetURL, testCase.prefix)
+		if got != testCase.expectKind {
+			t.Fatalf("%s: unexpected content kind: got %s want %s", testCase.name, got, testCase.expectKind)
 		}
 	}
 }
@@ -103,8 +90,9 @@ func TestDetectContentKind(t *testing.T) {
 func TestBuildFilePreviewSummary_Description(t *testing.T) {
 	buildResponse := func(contentType string) *http.Response {
 		return &http.Response{
-			Header:  http.Header{"Content-Type": {contentType}},
-			Request: &http.Request{URL: mustParseURL("https://example.com/doc.pdf")},
+			Header:        http.Header{"Content-Type": {contentType}},
+			ContentLength: 13264,
+			Request:       &http.Request{URL: mustParseURL("https://example.com/doc.pdf")},
 		}
 	}
 
@@ -115,14 +103,42 @@ func TestBuildFilePreviewSummary_Description(t *testing.T) {
 		expectDesc  string
 	}{
 		{name: "pdf description", response: buildResponse("application/pdf"), contentKind: ContentKindPDF, expectDesc: "PDF Document"},
-		{name: "excel description", response: buildResponse("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), contentKind: ContentKindSpreadsheet, expectDesc: "Excel Spreadsheet"},
+		{name: "spreadsheet description", response: buildResponse("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), contentKind: ContentKindSpreadsheet, expectDesc: "Spreadsheet"},
 	}
 
-	for _, tc := range cases {
-		summary := BuildFilePreviewSummary("https://example.com/doc.pdf", tc.response, tc.contentKind)
-		if !strings.Contains(summary.Description, tc.expectDesc) {
-			t.Fatalf("%s: unexpected description: got %q want it to contain %q", tc.name, summary.Description, tc.expectDesc)
+	for _, testCase := range cases {
+		summary := BuildFilePreviewSummary("https://example.com/doc.pdf", testCase.response, testCase.contentKind)
+		if !strings.Contains(summary.Description, testCase.expectDesc) {
+			t.Fatalf("%s: unexpected description: got %q want it to contain %q", testCase.name, summary.Description, testCase.expectDesc)
 		}
+	}
+}
+
+func TestBuildFilePreviewSummary_Image(t *testing.T) {
+	response := &http.Response{
+		Header:  http.Header{"Content-Type": {"image/png"}},
+		Request: &http.Request{URL: mustParseURL("https://example.com/image.png")},
+	}
+	summary := BuildFilePreviewSummary("https://example.com/image.png", response, ContentKindImage)
+	if summary.Thumbnail != "https://example.com/image.png" {
+		t.Fatalf("unexpected thumbnail: %s", summary.Thumbnail)
+	}
+	if summary.ThumbnailStyle == nil || *summary.ThumbnailStyle != "summary_large_image" {
+		t.Fatalf("unexpected thumbnail style: %v", summary.ThumbnailStyle)
+	}
+}
+
+func TestBuildFilePreviewSummary_Filename(t *testing.T) {
+	response := &http.Response{
+		Header: http.Header{
+			"Content-Type":        {"application/pdf"},
+			"Content-Disposition": {`attachment; filename*=UTF-8''%E5%A0%B1%E5%91%8A%E6%9B%B8.pdf`},
+		},
+		Request: &http.Request{URL: mustParseURL("https://example.com/download")},
+	}
+	summary := BuildFilePreviewSummary("https://example.com/download", response, ContentKindPDF)
+	if summary.Title != "報告書.pdf" {
+		t.Fatalf("unexpected title: %q", summary.Title)
 	}
 }
 
