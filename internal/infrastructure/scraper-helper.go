@@ -91,19 +91,6 @@ func ResolveRelativeUrl(baseUrl string, relativeUrl string) string {
 	return parsedBase.ResolveReference(parsedRelative).String()
 }
 
-func EnsureAbsoluteUrl(targetUrl string, defaultOrigin string) string {
-	if strings.HasPrefix(targetUrl, "http") {
-		return targetUrl
-	}
-	if strings.HasPrefix(targetUrl, "//") {
-		return "https:" + targetUrl
-	}
-	if !strings.HasPrefix(targetUrl, "/") {
-		targetUrl = "/" + targetUrl
-	}
-	return defaultOrigin + targetUrl
-}
-
 func BuildDocumentFromResponse(response *http.Response) (*goquery.Document, error) {
 	return BuildDocumentFromReader(response.Body, response.Header.Get("Content-Type"))
 }
@@ -506,38 +493,4 @@ func extractFilenameFromContentDisposition(contentDisposition string) string {
 	}
 
 	return strings.TrimSpace(params["filename"])
-}
-
-func IsContentEmpty(summary *domain.PageSummary) bool {
-	return !summary.HasPreviewContent()
-}
-
-func IsEmptyPreview(summary *domain.PageSummary) bool {
-	return !summary.HasPreviewContent()
-}
-
-func ExtractMeta(document *goquery.Document, attributeName, attributeValue string) string {
-	value := ""
-	document.Find("meta[" + attributeName + "=\"" + attributeValue + "\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		content := strings.TrimSpace(selection.AttrOr("content", ""))
-		if content == "" {
-			return true
-		}
-		value = content
-		return false
-	})
-	return value
-}
-
-func ExtractLink(document *goquery.Document, relationship string) string {
-	value := ""
-	document.Find("link[rel=\"" + relationship + "\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		href := strings.TrimSpace(selection.AttrOr("href", ""))
-		if href == "" {
-			return true
-		}
-		value = href
-		return false
-	})
-	return value
 }

@@ -54,9 +54,11 @@ func (scraper *YouTubeScraper) Scrape(ctx context.Context, target *domain.Scrape
 
 	pageSummary := domain.NewPageSummary(target.RawURL())
 	pageSummary.SetTitle(data.Title)
+	pageSummary.SetDescription(data.AuthorName)
 	pageSummary.SetThumbnail(data.ThumbnailUrl)
+	pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 	pageSummary.SetSiteName(data.ProviderName)
-	pageSummary.SetIcon("https://www.youtube.com/s/desktop/014dbbed/img/favicon_32x32.png")
+	pageSummary.SetIcon("https://www.youtube.com/favicon.ico")
 
 	document, parseError := goquery.NewDocumentFromReader(strings.NewReader(data.Html))
 	if parseError == nil {
@@ -72,13 +74,14 @@ func (scraper *YouTubeScraper) Scrape(ctx context.Context, target *domain.Scrape
 				height = 338
 			}
 			pageSummary.SetPlayer(playerUrl, width, height)
+			pageSummary.SetPlayerAllow([]string{"autoplay", "clipboard-write", "encrypted-media", "fullscreen", "picture-in-picture", "web-share"})
 		}
 	} else {
 		log.Printf("Failed to parse oEmbed HTML: %v", parseError)
 	}
 
 	pageSummary.Finalize()
-	if IsContentEmpty(pageSummary) {
+	if !pageSummary.HasPreviewContent() {
 		return nil, nil
 	}
 	return pageSummary, nil

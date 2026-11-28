@@ -97,6 +97,8 @@ func main() {
 		infrastructure.NewAmazonScraper(webFetcher),
 		infrastructure.NewYodobashiScraper(webFetcher),
 		infrastructure.NewNitoriScraper(webFetcher),
+		infrastructure.NewWikipediaScraper(webFetcher),
+		infrastructure.NewRedditScraper(webFetcher),
 		infrastructure.NewGeneralScraper(webFetcher),
 	}
 
@@ -130,15 +132,15 @@ func main() {
 	pprofAddr := os.Getenv("PPROF_ADDR")
 	pprofServer, startError := infrastructure.StartPprofServer(pprofAddr)
 	if startError != nil {
-		log.Printf("pprof server stopped: %v", startError)
+		log.Printf("pprof server failed to start: %v", startError)
 	}
 
 	server := &http.Server{
 		Addr:              address,
 		Handler:           mux,
-		ReadTimeout:       60 * time.Second,
-		ReadHeaderTimeout: 60 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		ReadHeaderTimeout: 10 * time.Second,
+		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

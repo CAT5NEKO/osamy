@@ -127,6 +127,10 @@ func (scraper *NitoriScraper) scrapeViaApi(ctx context.Context, targetUrl, produ
 	summary := domain.NewPageSummary(targetUrl)
 	summary.SetTitle(apiResponse.SkuData.Name)
 	summary.SetSiteName("ニトリネット")
+	if len(apiResponse.SkuData.MediasList) > 0 {
+		summary.SetThumbnail(apiResponse.SkuData.MediasList[0].URL)
+		summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
+	}
 
 	description := StripHtmlTags(apiResponse.SkuData.CatchCopy)
 	if apiResponse.Price.Value > 0 {
@@ -138,7 +142,7 @@ func (scraper *NitoriScraper) scrapeViaApi(ctx context.Context, targetUrl, produ
 	summary.SetDescription(description)
 
 	summary.Finalize()
-	if IsContentEmpty(summary) {
+	if !summary.HasPreviewContent() {
 		return nil, nil
 	}
 	return summary, nil
@@ -154,30 +158,37 @@ func (scraper *NitoriScraper) scrapeViaHtml(ctx context.Context, targetUrl strin
 	}
 	defer response.Body.Close()
 
+	finalURL := targetUrl
+	if response.Request != nil && response.Request.URL != nil {
+		finalURL = response.Request.URL.String()
+	}
+
 	document, parseError := BuildDocumentFromResponse(response)
 	if parseError != nil {
 		return nil, parseError
 	}
 
-	pageSummary := domain.NewPageSummary(targetUrl)
+	metadata := BuildDocumentMetadata(document)
+	pageSummary := domain.NewPageSummary(finalURL)
 	pageSummary.SetSiteName("ニトリネット")
 
-	title := document.Find(".p-product-name").First().Text()
+	title := strings.TrimSpace(document.Find(".p-product-name").First().Text())
 	if title == "" {
-		title = ExtractMeta(document, "property", "og:title")
-	}
-	if title == "" {
-		title = document.Find("title").Text()
+		title = metadata.OpenGraphTitle()
 	}
 	pageSummary.SetTitle(title)
 
-	image := resolveNitoriImage(document, targetUrl)
+	image := resolveNitoriImage(document, finalURL, metadata)
 	pageSummary.SetThumbnail(image)
+	if image != "" {
+		pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
+	}
 
-	pageSummary.SetIcon(ResolveRelativeUrl(targetUrl, scraper.extractNitoriIcon(document)))
+	pageSummary.SetDescription(metadata.OpenGraphDescription())
+	pageSummary.SetIcon(ResolveRelativeUrl(finalURL, metadata.Icon()))
 
 	pageSummary.Finalize()
-	if IsContentEmpty(pageSummary) {
+	if !pageSummary.HasPreviewContent() {
 		return nil, nil
 	}
 	return pageSummary, nil
@@ -192,49 +203,17 @@ func firstNonEmpty(extractors ...func() string) string {
 	return ""
 }
 
-func resolveNitoriImage(document *goquery.Document, baseUrl string) string {
+func resolveNitoriImage(document *goquery.Document, baseUrl string, metadata *DocumentMetadata) string {
 	image := firstNonEmpty(
-		func() string { return ExtractMeta(document, "property", "og:image") },
-		func() string { return ExtractMeta(document, "property", "og:image:secure_url") },
-		func() string { return ExtractMeta(document, "property", "og:image:url") },
-		func() string { return ExtractMeta(document, "name", "og:image") },
-		func() string { return ExtractMeta(document, "name", "twitter:image") },
-		func() string { return ExtractMeta(document, "name", "twitter:image:src") },
-		func() string { return ExtractMeta(document, "itemprop", "image") },
-		func() string { return ExtractLink(document, "image_src") },
-		func() string { return document.Find(".p-product-image img").First().AttrOr("src", "") },
-		func() string { return document.Find(".ph-item-img--main img").First().AttrOr("src", "") },
-		func() string { return document.Find(".p-introduction-block img").First().AttrOr("src", "") },
-		func() string { return document.Find(".p-hero img").First().AttrOr("src", "") },
-		func() string { return document.Find(".p-product-image-block img").First().AttrOr("src", "") },
-		func() string { return document.Find(".p-product-slider img").First().AttrOr("src", "") },
-		func() string { return document.Find(".itemImg img").First().AttrOr("src", "") },
-		func() string { return document.Find(".c-product-gallery img").First().AttrOr("src", "") },
+		func() string { return metadata.OpenGraphImage() },
+		func() string { return extractLazyImage(document.Find(".p-product-image img").First()) },
+		func() string { return extractLazyImage(document.Find(".ph-item-img--main img").First()) },
+		func() string { return extractLazyImage(document.Find(".p-introduction-block img").First()) },
+		func() string { return extractLazyImage(document.Find(".p-hero img").First()) },
+		func() string { return extractLazyImage(document.Find(".p-product-image-block img").First()) },
+		func() string { return extractLazyImage(document.Find(".p-product-slider img").First()) },
+		func() string { return extractLazyImage(document.Find(".itemImg img").First()) },
+		func() string { return extractLazyImage(document.Find(".c-product-gallery img").First()) },
 	)
 	return ResolveRelativeUrl(baseUrl, image)
-}
-
-func (scraper *NitoriScraper) extractNitoriIcon(document *goquery.Document) string {
-	rels := []string{"icon", "shortcut icon", "apple-touch-icon", "apple-touch-icon-precomposed"}
-	for _, rel := range rels {
-		icon := ExtractLink(document, rel)
-		if icon != "" {
-			return icon
-		}
-	}
-
-	icon := ""
-	document.Find("link[rel]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		rel := strings.ToLower(selection.AttrOr("rel", ""))
-		if rel == "" || !strings.Contains(rel, "icon") {
-			return true
-		}
-		href := strings.TrimSpace(selection.AttrOr("href", ""))
-		if href == "" {
-			return true
-		}
-		icon = href
-		return false
-	})
-	return icon
 }

@@ -27,13 +27,17 @@ type spotifyNextData struct {
 				Data struct {
 					Entity struct {
 						Name    string `json:"name"`
+						Title   string `json:"title"`
+						Type    string `json:"type"`
 						Artists []struct {
 							Name string `json:"name"`
 							URI  string `json:"uri"`
 						} `json:"artists"`
 						VisualIdentity struct {
 							Image []struct {
-								Url string `json:"url"`
+								Url       string `json:"url"`
+								MaxWidth  int    `json:"maxWidth"`
+								MaxHeight int    `json:"maxHeight"`
 							} `json:"image"`
 						} `json:"visualIdentity"`
 					} `json:"entity"`
@@ -66,6 +70,7 @@ func (scraper *SpotifyScraper) Scrape(ctx context.Context, target *domain.Scrape
 	pageSummary.SetTitle("Spotify")
 	pageSummary.SetSiteName("Spotify")
 	pageSummary.SetIcon(spotifyIconURL)
+	pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 
 	playerURL := fmt.Sprintf("%s/%s/%s?utm_source=generator", spotifyEmbedBaseURL, kind, id)
 	pageSummary.SetPlayer(playerURL, 0, spotifyEmbedHeight(kind))
@@ -79,7 +84,7 @@ func (scraper *SpotifyScraper) Scrape(ctx context.Context, target *domain.Scrape
 	}
 
 	pageSummary.Finalize()
-	if IsContentEmpty(pageSummary) {
+	if !pageSummary.HasPreviewContent() {
 		return nil, nil
 	}
 	return pageSummary, nil
@@ -117,8 +122,8 @@ func parseSpotifyContent(urlPath string) (string, string, error) {
 }
 
 func spotifyEmbedHeight(kind string) int {
-	if kind == "track" || kind == "episode" {
-		return 352
+	if kind == "track" {
+		return 152
 	}
 	return 352
 }
@@ -129,8 +134,8 @@ func updateSpotifySummary(pageSummary *domain.PageSummary, response *http.Respon
 		return
 	}
 
-	nextDataStr := document.Find("#__NEXT_DATA__").Text()
-	if nextDataStr == "" {
+	nextDataStr := strings.TrimSpace(document.Find("#__NEXT_DATA__").Text())
+	if nextDataStr == "" || len(nextDataStr) > MaxJSONResponseBodySize*2 {
 		return
 	}
 
@@ -140,19 +145,29 @@ func updateSpotifySummary(pageSummary *domain.PageSummary, response *http.Respon
 	}
 
 	entity := nextData.Props.PageProps.State.Data.Entity
-	if entity.Name != "" {
-		pageSummary.SetTitle(entity.Name)
+	title := entity.Name
+	if title == "" {
+		title = entity.Title
+	}
+	if title != "" {
+		pageSummary.SetTitle(title)
 	}
 	if len(entity.Artists) > 0 {
 		names := make([]string, len(entity.Artists))
-		for i, a := range entity.Artists {
-			names[i] = a.Name
+		for index, artist := range entity.Artists {
+			names[index] = artist.Name
 		}
 		pageSummary.SetDescription(strings.Join(names, ", "))
 	}
 
 	images := entity.VisualIdentity.Image
 	if len(images) > 0 {
-		pageSummary.SetThumbnail(images[len(images)-1].Url)
+		largest := images[0]
+		for _, image := range images[1:] {
+			if image.MaxWidth*image.MaxHeight > largest.MaxWidth*largest.MaxHeight {
+				largest = image
+			}
+		}
+		pageSummary.SetThumbnail(largest.Url)
 	}
 }

@@ -159,6 +159,17 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 		return
 	}
 
+	if target.IsAppleMusic() {
+		summary.SetSiteName("Apple Music")
+		parsedURL, parseError := url.Parse(finalURL)
+		if parseError == nil {
+			parsedURL.Host = "embed.music.apple.com"
+			summary.SetPlayer(parsedURL.String(), 0, 450)
+			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
+		}
+		return
+	}
+
 	if target.IsGoogleMaps() {
 		summary.SetSiteName("Google Maps")
 		return

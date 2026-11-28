@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"net"
 	"net/http"
 	"net/http/pprof"
 	"time"
@@ -26,6 +27,11 @@ func StartPprofServer(addr string) (*http.Server, error) {
 		return nil, nil
 	}
 
+	listener, listenError := net.Listen("tcp", addr)
+	if listenError != nil {
+		return nil, listenError
+	}
+
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           NewPprofMux(),
@@ -33,7 +39,7 @@ func StartPprofServer(addr string) (*http.Server, error) {
 	}
 
 	go func() {
-		_ = server.ListenAndServe()
+		_ = server.Serve(listener)
 	}()
 
 	return server, nil

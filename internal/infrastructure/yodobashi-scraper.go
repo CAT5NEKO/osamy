@@ -2,9 +2,12 @@ package infrastructure
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/CAT5NEKO/osamy/internal/domain"
+	"github.com/PuerkitoBio/goquery"
 )
 
 type YodobashiScraper struct {
@@ -31,31 +34,58 @@ func (scraper *YodobashiScraper) Scrape(ctx context.Context, target *domain.Scra
 	}
 	defer response.Body.Close()
 
+	if statusError := responseStatusError(response); statusError != nil {
+		return nil, statusError
+	}
+
+	finalURL := target.RawURL()
+	if response.Request != nil && response.Request.URL != nil {
+		finalURL = response.Request.URL.String()
+	}
+
 	document, parseError := BuildDocumentFromResponse(response)
 	if parseError != nil {
 		return nil, parseError
 	}
 
-	pageSummary := domain.NewPageSummary(target.RawURL())
+	metadata := BuildDocumentMetadata(document)
+	pageSummary := domain.NewPageSummary(finalURL)
 	pageSummary.SetSiteName("ヨドバシ.com")
+	pageSummary.SetIcon(fmt.Sprintf("https://%s/favicon.ico", target.Hostname()))
 
-	title := document.Find("#productsDetails h1").Text()
+	title := strings.TrimSpace(document.Find("#productsDetails h1").First().Text())
 	if title == "" {
-		title = document.Find("title").Text()
+		title = metadata.OpenGraphTitle()
 	}
 	pageSummary.SetTitle(title)
 
-	image := document.Find("#main_img").AttrOr("src", "")
+	image := extractLazyImage(document.Find("#main_img").First())
 	if image == "" {
-		image = document.Find("meta[property='og:image']").AttrOr("content", "")
+		image = metadata.OpenGraphImage()
 	}
 	pageSummary.SetThumbnail(image)
+	if image != "" {
+		pageSummary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
+	}
 
-	pageSummary.SetIcon("https://www.yodobashi.com/favicon.ico")
+	pageSummary.SetDescription(metadata.OpenGraphDescription())
 
 	pageSummary.Finalize()
-	if IsContentEmpty(pageSummary) {
+	if !pageSummary.HasPreviewContent() {
 		return nil, nil
 	}
 	return pageSummary, nil
+}
+
+func extractLazyImage(selection *goquery.Selection) string {
+	if selection == nil || selection.Length() == 0 {
+		return ""
+	}
+	for _, attribute := range []string{"data-src", "data-original", "data-lazy-src", "src"} {
+		value := strings.TrimSpace(selection.AttrOr(attribute, ""))
+		if value != "" && !strings.HasPrefix(value, "data:") {
+			return value
+		}
+	}
+	return ""
 }

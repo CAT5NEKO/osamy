@@ -7,25 +7,6 @@ import (
 	"testing"
 )
 
-func TestEnsureAbsoluteUrl(t *testing.T) {
-	cases := []struct {
-		input  string
-		origin string
-		expect string
-	}{
-		{input: "https://example.com/a.jpg", origin: "https://origin.example", expect: "https://example.com/a.jpg"},
-		{input: "//cdn.example.com/a.jpg", origin: "https://origin.example", expect: "https://cdn.example.com/a.jpg"},
-		{input: "/images/a.jpg", origin: "https://origin.example", expect: "https://origin.example/images/a.jpg"},
-	}
-
-	for _, testCase := range cases {
-		got := EnsureAbsoluteUrl(testCase.input, testCase.origin)
-		if got != testCase.expect {
-			t.Fatalf("unexpected url: got %s want %s", got, testCase.expect)
-		}
-	}
-}
-
 func TestResolveRelativeUrl_ErrorCases(t *testing.T) {
 	cases := []struct {
 		name     string

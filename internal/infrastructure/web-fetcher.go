@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
@@ -12,6 +13,7 @@ const MaxFetchResponseBodySize = 4 * 1024 * 1024
 const (
 	discordBotUserAgent   = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
 	facebookBotUserAgent  = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
+	apiUserAgent          = "Osamy/1.0 (+https://github.com/CAT5NEKO/osamy)"
 	defaultAcceptHeader   = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
 	defaultAcceptLanguage = "ja,en-US;q=0.9,en;q=0.8"
 )
@@ -69,6 +71,29 @@ func (fetcher *WebFetcher) fetchWithUserAgent(ctx context.Context, url string, u
 	request.Header.Set("Accept-Language", defaultAcceptLanguage)
 
 	return fetcher.Do(request)
+}
+
+func (fetcher *WebFetcher) FetchJSON(ctx context.Context, url string, value any) error {
+	request, requestError := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if requestError != nil {
+		return requestError
+	}
+
+	request.Header.Set("User-Agent", apiUserAgent)
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Accept-Language", defaultAcceptLanguage)
+
+	response, fetchError := fetcher.Do(request)
+	if fetchError != nil {
+		return fetchError
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("request failed with status %d", response.StatusCode)
+	}
+
+	return DecodeJSONBody(response.Body, value)
 }
 
 func (fetcher *WebFetcher) Do(request *http.Request) (*http.Response, error) {
