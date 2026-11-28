@@ -159,7 +159,7 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 	if target.IsThreads() {
 		summary.SetSiteName("Threads")
 		if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
-			summary.SetPlayer(embedURL, 0, 600)
+			summary.SetPlayer(embedURL, 0, threadsPlayerHeight)
 			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
 		return

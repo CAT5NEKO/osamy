@@ -332,6 +332,9 @@ func TestThreadsScraperPlayer(t *testing.T) {
 	if summary.Player == nil || summary.Player.Url == nil || *summary.Player.Url != "https://www.threads.net/@user/post/ABC123/embed" {
 		t.Fatalf("unexpected player: %#v", summary.Player)
 	}
+	if summary.Player.Height != threadsPlayerHeight {
+		t.Fatalf("unexpected player height: %d", summary.Player.Height)
+	}
 }
 
 func TestOEmbedDiscovery(t *testing.T) {

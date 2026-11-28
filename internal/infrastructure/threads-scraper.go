@@ -11,6 +11,8 @@ type ThreadsScraper struct {
 	webFetcher *WebFetcher
 }
 
+const threadsPlayerHeight = 1000
+
 func NewThreadsScraper(webFetcher *WebFetcher) *ThreadsScraper {
 	return &ThreadsScraper{
 		webFetcher: webFetcher,
@@ -55,7 +57,7 @@ func (scraper *ThreadsScraper) Scrape(ctx context.Context, target *domain.Scrape
 	}
 
 	if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
-		pageSummary.SetPlayer(embedURL, 0, 600)
+		pageSummary.SetPlayer(embedURL, 0, threadsPlayerHeight)
 		pageSummary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 	}
 
