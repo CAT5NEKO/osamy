@@ -56,6 +56,7 @@ func TestDetectContentKind(t *testing.T) {
 		{name: "zip", response: buildResponse("application/zip"), targetURL: "https://example.com/file", expectKind: ContentKindArchive},
 		{name: "epub", response: buildResponse("application/epub+zip"), targetURL: "https://example.com/file", expectKind: ContentKindEbook},
 		{name: "html sniff", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", prefix: []byte("<!doctype html><html></html>"), expectKind: ContentKindHTML},
+		{name: "text plain html sniff", response: buildResponse("text/plain"), targetURL: "https://example.com/file", prefix: []byte("<!doctype html><html></html>"), expectKind: ContentKindHTML},
 		{name: "pdf magic", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", prefix: []byte("%PDF-1.7"), expectKind: ContentKindPDF},
 		{name: "png magic", response: buildResponse("application/octet-stream"), targetURL: "https://example.com/file", prefix: []byte("\x89PNG\r\n"), expectKind: ContentKindImage},
 	}

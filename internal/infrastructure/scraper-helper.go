@@ -113,6 +113,9 @@ func DetectContentKind(response *http.Response, targetURL string, prefix []byte)
 		if kind == ContentKindHTML && looksLikeBinary(prefix) {
 			return ContentKindFile
 		}
+		if kind == ContentKindText && looksLikeHtml(prefix) {
+			return ContentKindHTML
+		}
 		return kind
 	}
 

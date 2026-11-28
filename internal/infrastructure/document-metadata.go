@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	MaxJSONLDScripts = 8
-	MaxJSONLDBytes   = 64 * 1024
-	MaxJSONLDDepth   = 8
-	MaxJSONLDNodes   = 1000
+	MaxJSONLDScripts    = 8
+	MaxJSONLDBytes      = 64 * 1024
+	MaxJSONLDDepth      = 8
+	MaxJSONLDNodes      = 1000
+	MaxMetadataElements = 2000
 )
 
 type DocumentMetadata struct {
@@ -37,10 +38,15 @@ func BuildDocumentMetadata(document *goquery.Document) *DocumentMetadata {
 		linkValues:     make(map[string]string),
 	}
 
-	document.Find("meta").Each(func(_ int, selection *goquery.Selection) {
+	metaCount := 0
+	document.Find("meta").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
+		metaCount++
+		if metaCount > MaxMetadataElements {
+			return false
+		}
 		content := strings.TrimSpace(selection.AttrOr("content", ""))
 		if content == "" {
-			return
+			return true
 		}
 		if property, exists := selection.Attr("property"); exists {
 			key := strings.ToLower(strings.TrimSpace(property))
@@ -60,13 +66,19 @@ func BuildDocumentMetadata(document *goquery.Document) *DocumentMetadata {
 				metadata.itempropValues[key] = content
 			}
 		}
+		return true
 	})
 
-	document.Find("link[rel]").Each(func(_ int, selection *goquery.Selection) {
+	linkCount := 0
+	document.Find("link[rel]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
+		linkCount++
+		if linkCount > MaxMetadataElements {
+			return false
+		}
 		rel := strings.ToLower(strings.TrimSpace(selection.AttrOr("rel", "")))
 		href := strings.TrimSpace(selection.AttrOr("href", ""))
 		if rel == "" || href == "" {
-			return
+			return true
 		}
 		metadata.linkRelOrder = append(metadata.linkRelOrder, rel)
 		if metadata.linkValues[rel] == "" {
@@ -77,6 +89,7 @@ func BuildDocumentMetadata(document *goquery.Document) *DocumentMetadata {
 				metadata.linkValues[token] = href
 			}
 		}
+		return true
 	})
 
 	metadata.title = strings.TrimSpace(document.Find("title").First().Text())
@@ -214,7 +227,7 @@ func (metadata *DocumentMetadata) Player() (string, int, int) {
 func parseMetaInt(values ...string) int {
 	for _, value := range values {
 		value = strings.TrimSpace(value)
-		if value == "" {
+		if value == "" || strings.Contains(value, "%") {
 			continue
 		}
 		number := 0
@@ -254,11 +267,18 @@ func applyOpenGraphMetadata(summary *domain.PageSummary, metadata *DocumentMetad
 		summary.SetIcon(ResolveRelativeUrl(baseUrl, icon))
 	}
 
-	switch strings.ToLower(metadata.TwitterCard()) {
+	twitterCard := strings.ToLower(metadata.TwitterCard())
+	switch twitterCard {
 	case domain.ThumbnailStyleLarge:
 		summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
 	case domain.ThumbnailStyleSummary:
 		summary.SetThumbnailStyle(domain.ThumbnailStyleSummary)
+	default:
+		width := parseMetaInt(metadata.Property("og:image:width"), metadata.Name("og:image:width"))
+		height := parseMetaInt(metadata.Property("og:image:height"), metadata.Name("og:image:height"))
+		if width >= 600 && height >= 300 && width >= height {
+			summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
+		}
 	}
 
 	playerUrl, width, height := metadata.Player()
