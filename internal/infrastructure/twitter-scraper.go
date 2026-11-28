@@ -138,6 +138,9 @@ func (scraper *TwitterScraper) scrapeViaOGP(ctx context.Context, target *domain.
 	}
 	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusServiceUnavailable {
 		discardResponse(response)
+		if delayError := waitBeforeBotRetry(scrapeCtx); delayError != nil {
+			return nil, delayError
+		}
 		response, fetchError = scraper.webFetcher.FetchAsBot(scrapeCtx, target.RawURL())
 		if fetchError != nil {
 			return nil, fetchError

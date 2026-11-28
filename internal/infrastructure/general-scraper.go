@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,6 +18,8 @@ import (
 )
 
 var errNoContent = errors.New("no content")
+
+var botRetryBaseDelay = 200 * time.Millisecond
 
 var allowedOEmbedHosts = []string{
 	"youtube.com",
@@ -65,6 +68,9 @@ func (scraper *GeneralScraper) Scrape(ctx context.Context, target *domain.Scrape
 
 	if !useBotUserAgent && !useFacebookBot && shouldRetryWithBot(response) {
 		discardResponse(response)
+		if delayError := waitBeforeBotRetry(scrapeCtx); delayError != nil {
+			return nil, delayError
+		}
 		response, fetchError = scraper.webFetcher.FetchAsBot(scrapeCtx, fetchURL)
 		if fetchError != nil {
 			return nil, fetchError
@@ -372,6 +378,21 @@ func responseStatusError(response *http.Response) error {
 		return errNoContent
 	}
 	return nil
+}
+
+func waitBeforeBotRetry(ctx context.Context) error {
+	if botRetryBaseDelay <= 0 {
+		return nil
+	}
+	jitter := time.Duration(rand.Int63n(int64(botRetryBaseDelay) + 1))
+	timer := time.NewTimer(botRetryBaseDelay + jitter)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func discardResponse(response *http.Response) {

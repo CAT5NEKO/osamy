@@ -105,6 +105,10 @@ func (fetcher *WebFetcher) FetchJSON(ctx context.Context, url string, value any)
 }
 
 func (fetcher *WebFetcher) Do(request *http.Request) (*http.Response, error) {
+	if request.Header.Get("From") == "" {
+		request.Header.Set("From", "https://github.com/CAT5NEKO/osamy")
+	}
+
 	response, fetchError := fetcher.httpClient.Do(request)
 	if fetchError != nil {
 		return nil, fetchError

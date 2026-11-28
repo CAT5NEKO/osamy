@@ -115,6 +115,10 @@ func TestGeneralScraperIconFallbacks(t *testing.T) {
 }
 
 func TestGeneralScraperRetriesWithBotUserAgent(t *testing.T) {
+	previousDelay := botRetryBaseDelay
+	botRetryBaseDelay = 0
+	defer func() { botRetryBaseDelay = previousDelay }()
+
 	fixture := testutil.LoadFixture(t, "bot_retry.html")
 	var botRequests int32
 
@@ -155,6 +159,10 @@ func TestGeneralScraperRetriesWithBotUserAgent(t *testing.T) {
 }
 
 func TestGeneralScraperRetriesOnceOnForbidden(t *testing.T) {
+	previousDelay := botRetryBaseDelay
+	botRetryBaseDelay = 0
+	defer func() { botRetryBaseDelay = previousDelay }()
+
 	fixture := testutil.LoadFixture(t, "bot_retry.html")
 	var botRequests int32
 
