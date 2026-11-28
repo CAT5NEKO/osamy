@@ -127,6 +127,9 @@ func parseSpotifyContent(urlPath string) (string, string, error) {
 	if !validKinds[kind] {
 		return "", "", fmt.Errorf("unsupported spotify content type: %s", kind)
 	}
+	if !isSafeIdentifier(id) {
+		return "", "", fmt.Errorf("invalid spotify content id")
+	}
 
 	return kind, id, nil
 }

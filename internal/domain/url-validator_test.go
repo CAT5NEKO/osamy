@@ -42,6 +42,8 @@ func TestValidateTargetUrl(t *testing.T) {
 		"https://[::1]/",
 		"https://localhost/",
 		"https://example.com/\nnext",
+		"https://example.com/%0d%0aInjected",
+		"https://example.com/%00truncate",
 		"https://" + strings.Repeat("a", MaxUrlLength) + ".com/",
 	}
 	for _, targetUrl := range invalid {

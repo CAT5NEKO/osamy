@@ -58,7 +58,12 @@ func ValidateTargetUrl(targetUrl string) error {
 	if len(targetUrl) > MaxUrlLength {
 		return fmt.Errorf("url exceeds maximum length of %d characters", MaxUrlLength)
 	}
-	if strings.ContainsAny(targetUrl, "\r\n\t") {
+	loweredUrl := strings.ToLower(targetUrl)
+	if strings.ContainsAny(targetUrl, "\r\n\t") ||
+		strings.Contains(loweredUrl, "%0d") ||
+		strings.Contains(loweredUrl, "%0a") ||
+		strings.Contains(loweredUrl, "%09") ||
+		strings.Contains(loweredUrl, "%00") {
 		return fmt.Errorf("url contains control characters")
 	}
 

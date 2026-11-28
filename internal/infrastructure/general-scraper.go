@@ -389,8 +389,8 @@ func instagramEmbedUrl(finalURL string) string {
 	}
 	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
 	for index, part := range parts {
-		if index+1 >= len(parts) {
-			break
+		if index+1 >= len(parts) || !isSafeIdentifier(parts[index+1]) {
+			continue
 		}
 		switch part {
 		case "p", "reel", "tv":
@@ -419,11 +419,16 @@ func threadsEmbedUrl(finalURL string) string {
 	if parseError != nil {
 		return ""
 	}
-	trimmedPath := strings.Trim(parsed.Path, "/")
-	if trimmedPath == "" {
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) == 0 {
 		return ""
 	}
-	return "https://www.threads.net/" + trimmedPath + "/embed"
+	for _, part := range parts {
+		if !isSafePathSegment(part) {
+			return ""
+		}
+	}
+	return "https://www.threads.net/" + strings.Join(parts, "/") + "/embed"
 }
 
 func misskeyEmbedUrl(finalURL string) string {
@@ -432,7 +437,7 @@ func misskeyEmbedUrl(finalURL string) string {
 		return ""
 	}
 	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	if len(parts) < 2 || parts[0] != "notes" {
+	if len(parts) < 2 || parts[0] != "notes" || !isSafeIdentifier(parts[1]) {
 		return ""
 	}
 	return fmt.Sprintf("%s://%s/embed/notes/%s", parsed.Scheme, parsed.Host, parts[1])
@@ -456,13 +461,60 @@ func isMisskeyPage(metadata *DocumentMetadata, finalURL string) bool {
 }
 
 func isDigits(value string) bool {
-	if value == "" {
+	if value == "" || len(value) > 256 {
 		return false
 	}
 	for _, character := range value {
 		if character < '0' || character > '9' {
 			return false
 		}
+	}
+	return true
+}
+
+func isSafeIdentifier(value string) bool {
+	if value == "" || len(value) > 256 {
+		return false
+	}
+	for _, character := range value {
+		if (character >= 'a' && character <= 'z') ||
+			(character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') ||
+			character == '_' || character == '-' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func encodeSafePath(urlPath string) (string, bool) {
+	parts := strings.Split(strings.Trim(urlPath, "/"), "/")
+	if len(parts) == 0 {
+		return "", false
+	}
+	encodedParts := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." || len(part) > 256 {
+			return "", false
+		}
+		encodedParts = append(encodedParts, url.PathEscape(part))
+	}
+	return strings.Join(encodedParts, "/"), true
+}
+
+func isSafePathSegment(value string) bool {
+	if value == "" || value == "." || value == ".." || len(value) > 256 {
+		return false
+	}
+	for _, character := range value {
+		if (character >= 'a' && character <= 'z') ||
+			(character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') ||
+			character == '_' || character == '-' || character == '.' || character == '@' {
+			continue
+		}
+		return false
 	}
 	return true
 }

@@ -87,7 +87,15 @@ func parseBlueskyPostPath(path string) (string, string, bool) {
 	if len(parts) < 4 || parts[0] != "profile" || parts[2] != "post" {
 		return "", "", false
 	}
-	return parts[1], parts[3], true
+	actor := parts[1]
+	recordKey := parts[3]
+	if actor == "" || actor == "." || actor == ".." || strings.ContainsAny(actor, "/?#\\") {
+		return "", "", false
+	}
+	if !isSafeIdentifier(recordKey) {
+		return "", "", false
+	}
+	return actor, recordKey, true
 }
 
 func (scraper *BlueskyScraper) scrapeViaApi(ctx context.Context, rawURL string, actor string, recordKey string) (*domain.PageSummary, error) {
@@ -135,7 +143,7 @@ func (scraper *BlueskyScraper) scrapeViaApi(ctx context.Context, rawURL string, 
 
 	applyBlueskyEmbed(pageSummary, embed)
 
-	pageSummary.SetPlayer(fmt.Sprintf("https://embed.bsky.app/embed/%s/app.bsky.feed.post/%s", did, recordKey), 0, 600)
+	pageSummary.SetPlayer(fmt.Sprintf("https://embed.bsky.app/embed/%s/app.bsky.feed.post/%s", url.PathEscape(did), url.PathEscape(recordKey)), 0, 600)
 	pageSummary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 
 	pageSummary.Finalize()
@@ -207,7 +215,7 @@ func (scraper *BlueskyScraper) scrapeViaOg(ctx context.Context, target *domain.S
 	}
 
 	if isPost && strings.HasPrefix(actor, "did:") {
-		pageSummary.SetPlayer(fmt.Sprintf("https://embed.bsky.app/embed/%s/app.bsky.feed.post/%s", actor, recordKey), 0, 600)
+		pageSummary.SetPlayer(fmt.Sprintf("https://embed.bsky.app/embed/%s/app.bsky.feed.post/%s", url.PathEscape(actor), url.PathEscape(recordKey)), 0, 600)
 		pageSummary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 	}
 

@@ -69,7 +69,11 @@ func (scraper *RedditScraper) Scrape(ctx context.Context, target *domain.ScrapeT
 	if jsonPath == "" {
 		jsonPath = "/"
 	}
-	apiURL := fmt.Sprintf("https://www.reddit.com%s.json?limit=1&raw_json=1", jsonPath)
+	encodedPath, pathOK := encodeSafePath(jsonPath)
+	if !pathOK {
+		return nil, fmt.Errorf("invalid reddit path")
+	}
+	apiURL := fmt.Sprintf("https://www.reddit.com/%s.json?limit=1&raw_json=1", encodedPath)
 
 	var raw json.RawMessage
 	if fetchError := scraper.webFetcher.FetchJSON(scrapeCtx, apiURL, &raw); fetchError != nil {

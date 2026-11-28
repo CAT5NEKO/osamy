@@ -53,13 +53,28 @@ func (scraper *TwitterScraper) Scrape(ctx context.Context, target *domain.Scrape
 	scrapeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	summary, err := scraper.scrapeViaFxTwitter(scrapeCtx, target)
-	if err == nil && summary != nil {
-		return summary, nil
+	if isTwitterStatusPath(target.Path()) {
+		summary, err := scraper.scrapeViaFxTwitter(scrapeCtx, target)
+		if err == nil && summary != nil {
+			return summary, nil
+		}
+		log.Printf("fxtwitter failed for %s: %v, falling back to OGP scraping", target.RawURL(), err)
 	}
-	log.Printf("fxtwitter failed for %s: %v, falling back to OGP scraping", target.RawURL(), err)
 
 	return scraper.scrapeViaOGP(scrapeCtx, target)
+}
+
+func isTwitterStatusPath(urlPath string) bool {
+	parts := strings.Split(strings.Trim(urlPath, "/"), "/")
+	if len(parts) < 3 {
+		return false
+	}
+	for _, part := range parts {
+		if !isSafePathSegment(part) {
+			return false
+		}
+	}
+	return parts[len(parts)-2] == "status" && isDigits(parts[len(parts)-1])
 }
 
 func (scraper *TwitterScraper) scrapeViaFxTwitter(ctx context.Context, target *domain.ScrapeTarget) (*domain.PageSummary, error) {

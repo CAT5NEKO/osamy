@@ -446,3 +446,51 @@ func TestOEmbedDiscoveryAllowsKnownProviderPlayer(t *testing.T) {
 		t.Fatalf("unexpected player: %#v", summary.Player)
 	}
 }
+
+func TestEmbedUrlPathValidation(t *testing.T) {
+	if got := instagramEmbedUrl("https://www.instagram.com/reel/../embed"); got != "" {
+		t.Fatalf("expected invalid instagram embed, got %s", got)
+	}
+	if got := instagramEmbedUrl("https://www.instagram.com/reel/ABC123/"); got != "https://www.instagram.com/reel/ABC123/embed/" {
+		t.Fatalf("unexpected instagram embed: %s", got)
+	}
+	if got := threadsEmbedUrl("https://www.threads.net/@user/post/../embed"); got != "" {
+		t.Fatalf("expected invalid threads embed, got %s", got)
+	}
+	if got := threadsEmbedUrl("https://www.threads.net/@user/post/ABC123"); got != "https://www.threads.net/@user/post/ABC123/embed" {
+		t.Fatalf("unexpected threads embed: %s", got)
+	}
+	if got := misskeyEmbedUrl("https://misskey.example/notes/../embed"); got != "" {
+		t.Fatalf("expected invalid misskey embed, got %s", got)
+	}
+	if got := misskeyEmbedUrl("https://misskey.example/notes/abc123"); got != "https://misskey.example/embed/notes/abc123" {
+		t.Fatalf("unexpected misskey embed: %s", got)
+	}
+}
+
+func TestIdentifierValidation(t *testing.T) {
+	if !isTwitterStatusPath("/user/status/123456") {
+		t.Fatalf("expected valid twitter status path")
+	}
+	if isTwitterStatusPath("/user/status/..") {
+		t.Fatalf("expected invalid twitter status path")
+	}
+	if isTwitterStatusPath("/../status/123456") {
+		t.Fatalf("expected invalid twitter status path")
+	}
+	if _, _, parseError := parseSpotifyContent("/track/.."); parseError == nil {
+		t.Fatalf("expected invalid spotify id")
+	}
+	if code := extractNitoriProductCode("/ec/product/.."); code != "" {
+		t.Fatalf("expected invalid nitori product code, got %s", code)
+	}
+	if _, _, ok := parseBlueskyPostPath("/profile/../post/abc"); ok {
+		t.Fatalf("expected invalid bluesky actor")
+	}
+	if _, _, ok := parseBlueskyPostPath("/profile/did:plc:test/post/abc"); !ok {
+		t.Fatalf("expected valid bluesky post path")
+	}
+	if _, ok := encodeSafePath("/r/golang/../admin"); ok {
+		t.Fatalf("expected invalid path traversal")
+	}
+}
