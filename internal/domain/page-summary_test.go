@@ -132,7 +132,8 @@ func TestSanitizeIconUrl(t *testing.T) {
 		{"", ""},
 		{"not-a-url", ""},
 		{"javascript:alert(1)", ""},
-		{"data:image/svg+xml;base64,dGVzdA==", "data:image/svg+xml;base64,dGVzdA=="},
+		{FileIconPDF, FileIconPDF},
+		{"data:image/svg+xml;base64,dGVzdA==", ""},
 		{"data:text/html,<script>alert(1)</script>", ""},
 		{"https://example.com/favicon.ico", "https://example.com/favicon.ico"},
 	}
@@ -141,15 +142,6 @@ func TestSanitizeIconUrl(t *testing.T) {
 		if got != tc.expect {
 			t.Fatalf("sanitizeIconUrl(%q): got %q want %q", tc.input, got, tc.expect)
 		}
-	}
-}
-
-func TestSanitizeIconUrl_RejectsLargeDataUri(t *testing.T) {
-	large := strings.Repeat("a", MaxDataUrlLength+1)
-	input := "data:image/png," + large
-	got := sanitizeIconUrl(input)
-	if got != "" {
-		t.Fatalf("expected empty for large data URI (len=%d)", len(input))
 	}
 }
 
@@ -192,11 +184,19 @@ func TestFinalize_SanitizesMedias(t *testing.T) {
 	}
 }
 
-func TestSetIcon_AcceptsDataUri(t *testing.T) {
+func TestSetIcon_AcceptsAllowedDataUri(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetIcon(FileIconPDF)
+	if summary.Icon != FileIconPDF {
+		t.Fatalf("expected file icon, got %q", summary.Icon)
+	}
+}
+
+func TestSetIcon_RejectsArbitraryDataUri(t *testing.T) {
 	summary := NewPageSummary("https://example.com")
 	summary.SetIcon("data:image/svg+xml;base64,dGVzdA==")
-	if summary.Icon != "data:image/svg+xml;base64,dGVzdA==" {
-		t.Fatalf("expected data URI icon, got %q", summary.Icon)
+	if summary.Icon != "" {
+		t.Fatalf("expected empty icon, got %q", summary.Icon)
 	}
 }
 

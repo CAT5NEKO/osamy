@@ -8,7 +8,6 @@ import (
 )
 
 const (
-	MaxDataUrlLength     = 10 * 1024
 	MaxResourceUrlLength = 8 * 1024
 	MaxTitleRunes        = 100
 	MaxDescriptionRunes  = 300
@@ -277,7 +276,7 @@ func sanitizeImageUrl(rawUrl string) string {
 func sanitizeIconUrl(rawUrl string) string {
 	trimmed := strings.TrimSpace(rawUrl)
 	if strings.HasPrefix(strings.ToLower(trimmed), "data:") {
-		if isSafeDataImageUrl(trimmed) {
+		if allowedDataIconUrls[trimmed] {
 			return trimmed
 		}
 		return ""
@@ -287,11 +286,6 @@ func sanitizeIconUrl(rawUrl string) string {
 
 func sanitizePlayerUrl(rawUrl string) string {
 	return sanitizeHttpUrl(rawUrl)
-}
-
-func isSafeDataImageUrl(rawUrl string) bool {
-	lowered := strings.ToLower(rawUrl)
-	return strings.HasPrefix(lowered, "data:image/") && len(rawUrl) <= MaxDataUrlLength
 }
 
 func isThumbnailableUrl(rawUrl string) bool {
