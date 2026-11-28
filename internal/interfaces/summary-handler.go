@@ -1,19 +1,24 @@
 package interfaces
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 
-	"github.com/CAT5NEKO/osamy/internal/application"
 	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
-type SummaryHandler struct {
-	summaryService *application.SummaryApplicationService
+type SummaryProvider interface {
+	GetSummary(ctx context.Context, url string) (*domain.PageSummary, error)
 }
 
-func NewSummaryHandler(summaryService *application.SummaryApplicationService) *SummaryHandler {
+type SummaryHandler struct {
+	summaryService SummaryProvider
+}
+
+func NewSummaryHandler(summaryService SummaryProvider) *SummaryHandler {
 	return &SummaryHandler{
 		summaryService: summaryService,
 	}
@@ -23,31 +28,31 @@ func (handler *SummaryHandler) ServeHTTP(writer http.ResponseWriter, request *ht
 	handler.setSecurityHeaders(writer)
 
 	if request.Method != http.MethodGet {
-		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
+		writer.Header().Set("Allow", http.MethodGet)
+		handler.writeError(writer, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	targetUrl := request.URL.Query().Get("url")
 	if targetUrl == "" {
-		http.Error(writer, "url parameter is required", http.StatusBadRequest)
+		handler.writeError(writer, "url parameter is required", http.StatusBadRequest)
 		return
 	}
 
 	if validationError := domain.ValidateTargetUrl(targetUrl); validationError != nil {
-		log.Printf("URL validation failed for %s: %v", targetUrl, validationError)
-		http.Error(writer, "invalid url", http.StatusBadRequest)
+		log.Printf("URL validation failed: %v", validationError)
+		handler.writeError(writer, "invalid url", http.StatusBadRequest)
 		return
 	}
 
 	pageSummary, summaryError := handler.summaryService.GetSummary(request.Context(), targetUrl)
 	if summaryError != nil {
-		log.Printf("Summary fetch failed for %s: %v", targetUrl, summaryError)
-		http.Error(writer, "failed to process request", http.StatusInternalServerError)
+		handler.writeServiceError(writer, targetUrl, summaryError)
 		return
 	}
 
 	if pageSummary == nil {
-		http.Error(writer, "failed to fetch summary", http.StatusNotFound)
+		handler.writeError(writer, "failed to fetch summary", http.StatusNotFound)
 		return
 	}
 
@@ -58,9 +63,31 @@ func (handler *SummaryHandler) ServeHTTP(writer http.ResponseWriter, request *ht
 	}
 }
 
+func (handler *SummaryHandler) writeServiceError(writer http.ResponseWriter, targetUrl string, summaryError error) {
+	log.Printf("Summary fetch failed for %s: %v", targetUrl, summaryError)
+
+	switch {
+	case errors.Is(summaryError, domain.ErrRateLimited):
+		writer.Header().Set("Retry-After", "60")
+		handler.writeError(writer, "upstream rate limited", http.StatusTooManyRequests)
+	case errors.Is(summaryError, domain.ErrUpstreamUnavailable):
+		handler.writeError(writer, "upstream unavailable", http.StatusBadGateway)
+	case errors.Is(summaryError, context.DeadlineExceeded):
+		handler.writeError(writer, "upstream timeout", http.StatusGatewayTimeout)
+	case errors.Is(summaryError, context.Canceled):
+		handler.writeError(writer, "request canceled", http.StatusRequestTimeout)
+	default:
+		handler.writeError(writer, "failed to process request", http.StatusInternalServerError)
+	}
+}
+
+func (handler *SummaryHandler) writeError(writer http.ResponseWriter, message string, statusCode int) {
+	writer.Header().Set("Cache-Control", "no-store")
+	http.Error(writer, message, statusCode)
+}
+
 func (handler *SummaryHandler) setSecurityHeaders(writer http.ResponseWriter) {
 	writer.Header().Set("X-Content-Type-Options", "nosniff")
 	writer.Header().Set("X-Frame-Options", "DENY")
 	writer.Header().Set("Content-Security-Policy", "default-src 'none'")
-	writer.Header().Set("Cache-Control", "no-cache")
 }
