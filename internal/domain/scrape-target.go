@@ -5,6 +5,32 @@ import (
 	"strings"
 )
 
+var amazonDomains = []string{
+	"amazon.com",
+	"amazon.co.jp",
+	"amazon.de",
+	"amazon.co.uk",
+	"amazon.fr",
+	"amazon.it",
+	"amazon.es",
+	"amazon.ca",
+	"amazon.com.au",
+	"amazon.in",
+	"amazon.com.br",
+	"amazon.com.mx",
+	"amazon.cn",
+	"amazon.sg",
+	"amazon.ae",
+	"amazon.sa",
+	"amazon.nl",
+	"amazon.se",
+	"amazon.pl",
+	"amazon.com.tr",
+	"amazon.eg",
+	"amazon.com.be",
+	"amazon.co.za",
+}
+
 type ScrapeTarget struct {
 	rawURL    string
 	parsedURL *url.URL
@@ -39,27 +65,28 @@ func (target *ScrapeTarget) ReplaceHost(newHost string) string {
 	return copied.String()
 }
 
-func (target *ScrapeTarget) ReplaceHostSuffix(old, newSuffix string) string {
+func (target *ScrapeTarget) ReplaceHostSuffix(oldSuffix, newSuffix string) string {
 	copied := *target.parsedURL
-	if strings.HasSuffix(copied.Host, old) {
-		copied.Host = strings.Replace(copied.Host, old, newSuffix, 1)
+	if strings.HasSuffix(copied.Host, oldSuffix) {
+		copied.Host = strings.TrimSuffix(copied.Host, oldSuffix) + newSuffix
 	}
 	return copied.String()
 }
 
 func (target *ScrapeTarget) IsInstagram() bool {
-	hostname := target.Hostname()
-	return hostname == "instagram.com" || hostname == "www.instagram.com"
+	return isHostOrSubdomain(target.Hostname(), "instagram.com")
 }
 
 func (target *ScrapeTarget) IsTikTok() bool {
 	hostname := target.Hostname()
-	return hostname == "tiktok.com" || hostname == "www.tiktok.com"
+	return isHostOrSubdomain(hostname, "tiktok.com") ||
+		hostname == "vm.tiktok.com" ||
+		hostname == "vt.tiktok.com"
 }
 
 func (target *ScrapeTarget) IsPixiv() bool {
 	hostname := target.Hostname()
-	return hostname == "pixiv.net" || hostname == "www.pixiv.net"
+	return isHostOrSubdomain(hostname, "pixiv.net") || hostname == "phixiv.net"
 }
 
 func (target *ScrapeTarget) IsGoogleMaps() bool {
@@ -71,56 +98,89 @@ func (target *ScrapeTarget) IsGoogleMaps() bool {
 		return true
 	}
 	isGoogle := hostname == "google.com" ||
-		hostname == "www.google.com" ||
-		strings.HasSuffix(hostname, ".google.com") ||
-		strings.HasSuffix(hostname, ".google.co.jp")
+		isHostOrSubdomain(hostname, "google.com") ||
+		isHostOrSubdomain(hostname, "google.co.jp")
 	return isGoogle && strings.HasPrefix(target.Path(), "/maps")
 }
 
 func (target *ScrapeTarget) IsAmazon() bool {
 	hostname := target.Hostname()
-	return strings.HasSuffix(hostname, "amazon.co.jp") ||
-		strings.HasSuffix(hostname, "amazon.com") ||
-		hostname == "amzn.asia" ||
-		hostname == "amzn.to"
+	if hostname == "amzn.asia" || hostname == "amzn.to" || hostname == "a.co" {
+		return true
+	}
+	for _, domain := range amazonDomains {
+		if isHostOrSubdomain(hostname, domain) {
+			return true
+		}
+	}
+	return false
 }
 
 func (target *ScrapeTarget) IsYouTube() bool {
 	hostname := target.Hostname()
-	return strings.HasSuffix(hostname, "youtube.com") || hostname == "youtu.be"
+	return isHostOrSubdomain(hostname, "youtube.com") ||
+		hostname == "youtu.be" ||
+		isHostOrSubdomain(hostname, "youtube-nocookie.com")
 }
 
 func (target *ScrapeTarget) IsNitori() bool {
-	hostname := target.Hostname()
-	return strings.HasSuffix(hostname, "nitori-net.jp")
+	return isHostOrSubdomain(target.Hostname(), "nitori-net.jp")
 }
 
 func (target *ScrapeTarget) IsSpotify() bool {
 	hostname := target.Hostname()
-	return strings.HasSuffix(hostname, "spotify.com")
+	return isHostOrSubdomain(hostname, "spotify.com") || hostname == "spotify.link"
 }
 
 func (target *ScrapeTarget) IsNicoNico() bool {
 	hostname := target.Hostname()
-	return strings.HasSuffix(hostname, "nicovideo.jp") || hostname == "nico.ms"
+	return isHostOrSubdomain(hostname, "nicovideo.jp") || hostname == "nico.ms"
 }
 
 func (target *ScrapeTarget) IsBluesky() bool {
-	hostname := target.Hostname()
-	return hostname == "bsky.app" || hostname == "www.bsky.app"
+	return isHostOrSubdomain(target.Hostname(), "bsky.app")
 }
 
 func (target *ScrapeTarget) IsThreads() bool {
 	hostname := target.Hostname()
-	return hostname == "threads.net" || hostname == "www.threads.net" || hostname == "threads.com" || hostname == "www.threads.com"
+	return isHostOrSubdomain(hostname, "threads.net") || isHostOrSubdomain(hostname, "threads.com")
 }
 
 func (target *ScrapeTarget) IsTwitter() bool {
 	hostname := target.Hostname()
-	return hostname == "twitter.com" || hostname == "www.twitter.com" || hostname == "x.com" || hostname == "www.x.com"
+	return isHostOrSubdomain(hostname, "twitter.com") || isHostOrSubdomain(hostname, "x.com")
 }
 
 func (target *ScrapeTarget) IsYodobashi() bool {
+	return isHostOrSubdomain(target.Hostname(), "yodobashi.com")
+}
+
+func (target *ScrapeTarget) IsWikipedia() bool {
+	return isHostOrSubdomain(target.Hostname(), "wikipedia.org")
+}
+
+func (target *ScrapeTarget) IsReddit() bool {
 	hostname := target.Hostname()
-	return strings.HasSuffix(hostname, "yodobashi.com")
+	return isHostOrSubdomain(hostname, "reddit.com") || hostname == "redd.it"
+}
+
+func (target *ScrapeTarget) IsAppleMusic() bool {
+	return target.Hostname() == "music.apple.com"
+}
+
+func (target *ScrapeTarget) IsVimeo() bool {
+	hostname := target.Hostname()
+	return isHostOrSubdomain(hostname, "vimeo.com")
+}
+
+func (target *ScrapeTarget) IsSoundCloud() bool {
+	hostname := target.Hostname()
+	return isHostOrSubdomain(hostname, "soundcloud.com") || hostname == "on.soundcloud.com"
+}
+
+func isHostOrSubdomain(hostname string, domain string) bool {
+	if hostname == domain {
+		return true
+	}
+	return strings.HasSuffix(hostname, "."+domain)
 }
