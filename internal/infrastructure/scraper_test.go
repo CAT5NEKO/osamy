@@ -70,12 +70,6 @@ func TestGeneralScraperEmbedPlayers(t *testing.T) {
 			expectedPath: "https://www.tiktok.com/player/v1/123456789",
 		},
 		{
-			name:         "threads",
-			targetURL:    "https://www.threads.net/@user/post/ABC123",
-			html:         `<html><head><meta property="og:title" content="Threads Post"><meta property="og:image" content="https://cdn.example.com/threads.jpg"><meta name="twitter:card" content="summary_large_image"></head></html>`,
-			expectedPath: "https://www.threads.net/@user/post/ABC123/embed",
-		},
-		{
 			name:         "apple music",
 			targetURL:    "https://music.apple.com/jp/album/1440833098",
 			html:         `<html><head><meta property="og:title" content="Apple Music Album"><meta property="og:image" content="https://cdn.example.com/apple.jpg"></head></html>`,
@@ -320,7 +314,7 @@ func TestNitoriScraperApiFallback(t *testing.T) {
 	}
 }
 
-func TestThreadsScraperPlayer(t *testing.T) {
+func TestThreadsScraperCard(t *testing.T) {
 	html := `<html><head><meta property="og:title" content="Threads Post"><meta property="og:image" content="https://cdn.example.com/threads.jpg"><meta name="twitter:card" content="summary_large_image"></head></html>`
 	fetcher := newFetcherWithHandler(t, func(request *http.Request) (*http.Response, error) {
 		return htmlTestResponse(request, html), nil
@@ -329,11 +323,14 @@ func TestThreadsScraperPlayer(t *testing.T) {
 	if summary == nil {
 		t.Fatalf("summary is nil")
 	}
-	if summary.Player == nil || summary.Player.Url == nil || *summary.Player.Url != "https://www.threads.net/@user/post/ABC123/embed" {
-		t.Fatalf("unexpected player: %#v", summary.Player)
+	if summary.Title != "Threads Post" {
+		t.Fatalf("unexpected title: %s", summary.Title)
 	}
-	if summary.Player.Height != threadsPlayerHeight {
-		t.Fatalf("unexpected player height: %d", summary.Player.Height)
+	if summary.Thumbnail != "https://cdn.example.com/threads.jpg" {
+		t.Fatalf("unexpected thumbnail: %s", summary.Thumbnail)
+	}
+	if summary.Player != nil && summary.Player.Url != nil {
+		t.Fatalf("unexpected player: %#v", summary.Player)
 	}
 }
 
@@ -456,12 +453,6 @@ func TestEmbedUrlPathValidation(t *testing.T) {
 	}
 	if got := instagramEmbedUrl("https://www.instagram.com/reel/ABC123/"); got != "https://www.instagram.com/reel/ABC123/embed/" {
 		t.Fatalf("unexpected instagram embed: %s", got)
-	}
-	if got := threadsEmbedUrl("https://www.threads.net/@user/post/../embed"); got != "" {
-		t.Fatalf("expected invalid threads embed, got %s", got)
-	}
-	if got := threadsEmbedUrl("https://www.threads.net/@user/post/ABC123"); got != "https://www.threads.net/@user/post/ABC123/embed" {
-		t.Fatalf("unexpected threads embed: %s", got)
 	}
 	if got := misskeyEmbedUrl("https://misskey.example/notes/../embed"); got != "" {
 		t.Fatalf("expected invalid misskey embed, got %s", got)

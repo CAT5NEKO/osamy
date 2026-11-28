@@ -158,10 +158,6 @@ func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summar
 
 	if target.IsThreads() {
 		summary.SetSiteName("Threads")
-		if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
-			summary.SetPlayer(embedURL, 0, threadsPlayerHeight)
-			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
-		}
 		return
 	}
 
@@ -433,23 +429,6 @@ func tiktokEmbedUrl(finalURL string) string {
 		}
 	}
 	return ""
-}
-
-func threadsEmbedUrl(finalURL string) string {
-	parsed, parseError := url.Parse(finalURL)
-	if parseError != nil {
-		return ""
-	}
-	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	if len(parts) == 0 {
-		return ""
-	}
-	for _, part := range parts {
-		if !isSafePathSegment(part) {
-			return ""
-		}
-	}
-	return "https://www.threads.net/" + strings.Join(parts, "/") + "/embed"
 }
 
 func misskeyEmbedUrl(finalURL string) string {

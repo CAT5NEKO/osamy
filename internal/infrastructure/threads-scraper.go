@@ -11,8 +11,6 @@ type ThreadsScraper struct {
 	webFetcher *WebFetcher
 }
 
-const threadsPlayerHeight = 1000
-
 func NewThreadsScraper(webFetcher *WebFetcher) *ThreadsScraper {
 	return &ThreadsScraper{
 		webFetcher: webFetcher,
@@ -54,11 +52,6 @@ func (scraper *ThreadsScraper) Scrape(ctx context.Context, target *domain.Scrape
 	pageSummary.SetSiteName("Threads")
 	if pageSummary.Icon == "" {
 		pageSummary.SetIcon("https://static.cdninstagram.com/rsrc.php/ye/r/lEu8iVizmNW.ico")
-	}
-
-	if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
-		pageSummary.SetPlayer(embedURL, 0, threadsPlayerHeight)
-		pageSummary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 	}
 
 	pageSummary.Finalize()
