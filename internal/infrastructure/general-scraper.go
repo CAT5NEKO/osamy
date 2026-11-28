@@ -146,9 +146,6 @@ func (scraper *GeneralScraper) Scrape(ctx context.Context, target *domain.Scrape
 	icon := scraper.extractIcon(document)
 	resolvedIcon := ResolveRelativeUrl(target.RawURL(), icon)
 	pageSummary.SetIcon(resolvedIcon)
-	if pageSummary.Thumbnail == "" && pageSummary.Icon != "" {
-		pageSummary.SetThumbnail(pageSummary.Icon)
-	}
 
 	videoURL := ExtractMeta(document, "property", "og:video:url")
 	if videoURL == "" {

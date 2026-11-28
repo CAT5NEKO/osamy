@@ -200,3 +200,114 @@ func TestFinalize_ProducesValidJson(t *testing.T) {
 		t.Fatalf("expected icon.png in JSON, got %s", data)
 	}
 }
+
+func TestFinalize_UsesSitenameOnly(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetTitle("Title")
+	summary.SetSiteName("Example")
+	summary.Finalize()
+
+	data, marshalError := json.Marshal(summary)
+	if marshalError != nil {
+		t.Fatalf("marshal failed: %v", marshalError)
+	}
+	serialized := string(data)
+	if !strings.Contains(serialized, `"sitename":"Example"`) {
+		t.Fatalf("expected sitename field: %s", serialized)
+	}
+	if strings.Contains(serialized, `"siteName"`) {
+		t.Fatalf("unexpected siteName field: %s", serialized)
+	}
+}
+
+func TestFinalize_DoesNotUseIconAsThumbnail(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetTitle("Title")
+	summary.SetIcon("https://example.com/favicon.png")
+	summary.Finalize()
+
+	if summary.Thumbnail != "" {
+		t.Fatalf("expected empty thumbnail, got %q", summary.Thumbnail)
+	}
+	if summary.Icon != "https://example.com/favicon.png" {
+		t.Fatalf("unexpected icon: %q", summary.Icon)
+	}
+}
+
+func TestFinalize_CleansAndClipsText(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetTitle("  Hello\n\tWorld &amp; Friends  ")
+	summary.SetDescription(strings.Repeat("a", 400))
+	summary.Finalize()
+
+	if summary.Title != "Hello World & Friends" {
+		t.Fatalf("unexpected title: %q", summary.Title)
+	}
+	if runeCount := len([]rune(summary.Description)); runeCount != MaxDescriptionRunes {
+		t.Fatalf("unexpected description length: %d", runeCount)
+	}
+	if !strings.HasSuffix(summary.Description, "…") {
+		t.Fatalf("expected clipped description to end with ellipsis")
+	}
+}
+
+func TestFinalize_FallsBackToHostname(t *testing.T) {
+	summary := NewPageSummary("https://www.example.com/path")
+	summary.SetTitle("Title")
+	summary.Finalize()
+
+	if summary.Sitename != "www.example.com" {
+		t.Fatalf("unexpected sitename: %q", summary.Sitename)
+	}
+}
+
+func TestSetIcon_RejectsNonImageDataUri(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetIcon("data:text/html,<script>alert(1)</script>")
+	if summary.Icon != "" {
+		t.Fatalf("expected empty icon, got %q", summary.Icon)
+	}
+}
+
+func TestSetThumbnail_RejectsDataUri(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetThumbnail("data:image/png;base64,dGVzdA==")
+	if summary.Thumbnail != "" {
+		t.Fatalf("expected empty thumbnail, got %q", summary.Thumbnail)
+	}
+}
+
+func TestSetThumbnailStyle(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetTitle("Title")
+	summary.SetThumbnail("https://example.com/image.jpg")
+	summary.SetThumbnailStyle(ThumbnailStyleLarge)
+	summary.Finalize()
+
+	if summary.ThumbnailStyle == nil || *summary.ThumbnailStyle != ThumbnailStyleLarge {
+		t.Fatalf("unexpected thumbnail style: %v", summary.ThumbnailStyle)
+	}
+}
+
+func TestSetPlayer_RejectsInvalidUrl(t *testing.T) {
+	summary := NewPageSummary("https://example.com")
+	summary.SetPlayer("javascript:alert(1)", 600, 338)
+	if summary.Player != nil {
+		t.Fatalf("expected nil player for invalid url")
+	}
+}
+
+func TestHasPreviewContent(t *testing.T) {
+	empty := NewPageSummary("https://example.com")
+	empty.Finalize()
+	if empty.HasPreviewContent() {
+		t.Fatalf("expected empty summary to have no content")
+	}
+
+	titled := NewPageSummary("https://example.com")
+	titled.SetTitle("Title")
+	titled.Finalize()
+	if !titled.HasPreviewContent() {
+		t.Fatalf("expected titled summary to have content")
+	}
+}

@@ -324,47 +324,11 @@ func extractFilenameFromContentDisposition(contentDisposition string) string {
 }
 
 func IsContentEmpty(summary *domain.PageSummary) bool {
-	if summary == nil {
-		return true
-	}
-	return strings.TrimSpace(summary.Title) == "" &&
-		strings.TrimSpace(summary.Description) == "" &&
-		strings.TrimSpace(summary.Thumbnail) == ""
+	return !summary.HasPreviewContent()
 }
 
 func IsEmptyPreview(summary *domain.PageSummary) bool {
-	if summary == nil {
-		return true
-	}
-	if strings.TrimSpace(summary.Title) != "" {
-		return false
-	}
-	if strings.TrimSpace(summary.Description) != "" {
-		return false
-	}
-	if strings.TrimSpace(summary.Thumbnail) != "" {
-		return false
-	}
-	if strings.TrimSpace(summary.Icon) != "" {
-		return false
-	}
-	if strings.TrimSpace(summary.SiteName) != "" {
-		return false
-	}
-	if strings.TrimSpace(summary.Sitename) != "" {
-		return false
-	}
-	if len(summary.Medias) > 0 {
-		for _, media := range summary.Medias {
-			if strings.TrimSpace(media) != "" {
-				return false
-			}
-		}
-	}
-	if summary.Player != nil && summary.Player.Url != nil && strings.TrimSpace(*summary.Player.Url) != "" {
-		return false
-	}
-	return true
+	return !summary.HasPreviewContent()
 }
 
 func ExtractMeta(document *goquery.Document, attributeName, attributeValue string) string {

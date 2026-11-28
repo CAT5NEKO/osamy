@@ -1,33 +1,33 @@
 package domain
 
 import (
+	"html"
 	"net/url"
 	"path"
 	"strings"
 )
 
-const MaxDataUrlLength = 10 * 1024
+const (
+	MaxDataUrlLength     = 10 * 1024
+	MaxResourceUrlLength = 8 * 1024
+	MaxTitleRunes        = 100
+	MaxDescriptionRunes  = 300
+	MaxSiteNameRunes     = 100
+	MaxMediaCount        = 4
+)
 
-func SanitizeUrl(input string) string {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" {
-		return ""
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil {
-		return ""
-	}
-	switch parsed.Scheme {
-	case "http", "https":
-		return trimmed
-	case "data":
-		if len(trimmed) > MaxDataUrlLength {
-			return ""
-		}
-		return trimmed
-	default:
-		return ""
-	}
+const (
+	ThumbnailStyleSummary = "summary"
+	ThumbnailStyleLarge   = "summary_large_image"
+)
+
+var allowedPlayerPermissions = map[string]bool{
+	"autoplay":           true,
+	"clipboard-write":    true,
+	"fullscreen":         true,
+	"encrypted-media":    true,
+	"picture-in-picture": true,
+	"web-share":          true,
 }
 
 type PlayerInfo struct {
@@ -38,16 +38,16 @@ type PlayerInfo struct {
 }
 
 type PageSummary struct {
-	Title       string      `json:"title"`
-	Icon        string      `json:"icon,omitempty"`
-	SiteName    string      `json:"siteName"`
-	Sitename    string      `json:"sitename"`
-	Thumbnail   string      `json:"thumbnail,omitempty"`
-	Description string      `json:"description"`
-	Url         string      `json:"url"`
-	Sensitive   bool        `json:"sensitive,omitempty"`
-	Medias      []string    `json:"medias"`
-	Player      *PlayerInfo `json:"player,omitempty"`
+	Title          string      `json:"title"`
+	Icon           string      `json:"icon,omitempty"`
+	Sitename       string      `json:"sitename"`
+	Thumbnail      string      `json:"thumbnail,omitempty"`
+	ThumbnailStyle *string     `json:"thumbnailStyle"`
+	Description    string      `json:"description"`
+	Url            string      `json:"url"`
+	Sensitive      bool        `json:"sensitive,omitempty"`
+	Medias         []string    `json:"medias"`
+	Player         *PlayerInfo `json:"player,omitempty"`
 }
 
 func NewPageSummary(targetUrl string) *PageSummary {
@@ -63,6 +63,10 @@ func (summary *PageSummary) Clone() *PageSummary {
 	}
 	cloned := *summary
 	cloned.Medias = append([]string(nil), summary.Medias...)
+	if summary.ThumbnailStyle != nil {
+		thumbnailStyle := *summary.ThumbnailStyle
+		cloned.ThumbnailStyle = &thumbnailStyle
+	}
 	if summary.Player != nil {
 		playerCopy := *summary.Player
 		if summary.Player.Url != nil {
@@ -76,54 +80,51 @@ func (summary *PageSummary) Clone() *PageSummary {
 }
 
 func (summary *PageSummary) SetTitle(title string) {
-	summary.Title = strings.TrimSpace(title)
+	summary.Title = cleanText(title, MaxTitleRunes)
 }
 
 func (summary *PageSummary) SetDescription(description string) {
-	summary.Description = strings.TrimSpace(description)
+	summary.Description = cleanText(description, MaxDescriptionRunes)
 }
 
 func (summary *PageSummary) SetIcon(icon string) {
-	trimmed := strings.TrimSpace(icon)
-	if !strings.HasPrefix(trimmed, "http://") && !strings.HasPrefix(trimmed, "https://") && !strings.HasPrefix(trimmed, "data:") {
-		return
+	sanitized := sanitizeIconUrl(icon)
+	if sanitized != "" {
+		summary.Icon = sanitized
 	}
-	summary.Icon = trimmed
-}
-
-func isThumbnailableUrl(rawURL string) bool {
-	ext := strings.ToLower(path.Ext(rawURL))
-	return ext != ".ico" && ext != ".cur"
 }
 
 func (summary *PageSummary) SetThumbnail(thumbnail string) {
-	trimmed := strings.TrimSpace(thumbnail)
-	if !strings.HasPrefix(trimmed, "http://") && !strings.HasPrefix(trimmed, "https://") {
-		return
+	sanitized := sanitizeImageUrl(thumbnail)
+	if sanitized != "" {
+		summary.Thumbnail = sanitized
 	}
-	if !isThumbnailableUrl(trimmed) {
-		return
+}
+
+func (summary *PageSummary) SetThumbnailStyle(thumbnailStyle string) {
+	switch thumbnailStyle {
+	case ThumbnailStyleSummary, ThumbnailStyleLarge:
+		style := thumbnailStyle
+		summary.ThumbnailStyle = &style
+	default:
+		summary.ThumbnailStyle = nil
 	}
-	summary.Thumbnail = trimmed
 }
 
 func (summary *PageSummary) SetSiteName(siteName string) {
-	trimmed := strings.TrimSpace(siteName)
-	summary.SiteName = trimmed
-	if summary.Sitename == "" {
-		summary.Sitename = trimmed
-	}
+	summary.Sitename = cleanText(siteName, MaxSiteNameRunes)
 }
 
 func (summary *PageSummary) SetPlayer(playerUrl string, width, height int) {
-	if playerUrl == "" {
+	sanitized := sanitizePlayerUrl(playerUrl)
+	if sanitized == "" {
 		summary.Player = nil
 		return
 	}
 	if summary.Player == nil {
 		summary.Player = &PlayerInfo{}
 	}
-	summary.Player.Url = &playerUrl
+	summary.Player.Url = &sanitized
 	summary.Player.Width = width
 	summary.Player.Height = height
 }
@@ -132,45 +133,86 @@ func (summary *PageSummary) SetPlayerAllow(allow []string) {
 	if summary.Player == nil {
 		summary.Player = &PlayerInfo{}
 	}
-	summary.Player.Allow = allow
+	summary.Player.Allow = filterPlayerPermissions(allow)
 }
 
 func (summary *PageSummary) Finalize() {
-	if summary.Sitename == "" {
-		summary.Sitename = summary.SiteName
-	}
+	summary.Title = cleanText(summary.Title, MaxTitleRunes)
+	summary.Description = cleanText(summary.Description, MaxDescriptionRunes)
+	summary.Sitename = cleanText(summary.Sitename, MaxSiteNameRunes)
+	summary.Url = sanitizeHttpUrl(summary.Url)
+	summary.Icon = sanitizeIconUrl(summary.Icon)
+	summary.Thumbnail = sanitizeImageUrl(summary.Thumbnail)
+
 	if summary.Player == nil {
 		summary.Player = &PlayerInfo{}
-	}
-	summary.Icon = SanitizeUrl(summary.Icon)
-	summary.Thumbnail = SanitizeUrl(summary.Thumbnail)
-	if summary.Player.Url != nil {
-		sanitized := SanitizeUrl(*summary.Player.Url)
-		if sanitized == "" {
-			summary.Player.Url = nil
-		} else {
-			summary.Player.Url = &sanitized
+	} else {
+		if summary.Player.Url != nil {
+			sanitized := sanitizePlayerUrl(*summary.Player.Url)
+			if sanitized == "" {
+				summary.Player.Url = nil
+			} else {
+				summary.Player.Url = &sanitized
+			}
+		}
+		summary.Player.Allow = filterPlayerPermissions(summary.Player.Allow)
+		if summary.Player.Url == nil {
+			summary.Player.Allow = nil
 		}
 	}
+
 	summary.ensureMediasConsistency()
+
+	if summary.Sitename == "" {
+		summary.Sitename = hostnameFromUrl(summary.Url)
+	}
+	hasOtherContent := summary.Description != "" || summary.Thumbnail != "" || len(summary.Medias) > 0 ||
+		(summary.Player != nil && summary.Player.Url != nil)
+	if summary.Title == "" && hasOtherContent {
+		summary.Title = summary.Sitename
+	}
+	if summary.Description == summary.Title {
+		summary.Description = ""
+	}
+
+	if summary.ThumbnailStyle != nil && summary.Thumbnail == "" {
+		summary.ThumbnailStyle = nil
+	}
+	if summary.ThumbnailStyle != nil {
+		switch *summary.ThumbnailStyle {
+		case ThumbnailStyleSummary, ThumbnailStyleLarge:
+		default:
+			summary.ThumbnailStyle = nil
+		}
+	}
+}
+
+func (summary *PageSummary) HasPreviewContent() bool {
+	if summary == nil {
+		return false
+	}
+	if strings.TrimSpace(summary.Title) != "" {
+		return true
+	}
+	if strings.TrimSpace(summary.Description) != "" {
+		return true
+	}
+	if strings.TrimSpace(summary.Thumbnail) != "" {
+		return true
+	}
+	for _, media := range summary.Medias {
+		if strings.TrimSpace(media) != "" {
+			return true
+		}
+	}
+	if summary.Player != nil && summary.Player.Url != nil && strings.TrimSpace(*summary.Player.Url) != "" {
+		return true
+	}
+	return false
 }
 
 func (summary *PageSummary) ensureMediasConsistency() {
-	if summary.Medias == nil {
-		summary.Medias = []string{}
-	}
-	sanitizedMedias := []string{}
-	seen := map[string]bool{}
-	for _, media := range summary.Medias {
-		sanitized := SanitizeUrl(media)
-		if sanitized == "" || seen[sanitized] {
-			continue
-		}
-		seen[sanitized] = true
-		sanitizedMedias = append(sanitizedMedias, sanitized)
-	}
-	summary.Medias = sanitizedMedias
-
+	summary.Medias = sanitizeImageList(summary.Medias)
 	if summary.Thumbnail == "" {
 		return
 	}
@@ -180,4 +222,136 @@ func (summary *PageSummary) ensureMediasConsistency() {
 		}
 	}
 	summary.Medias = append([]string{summary.Thumbnail}, summary.Medias...)
+	if len(summary.Medias) > MaxMediaCount {
+		summary.Medias = summary.Medias[:MaxMediaCount]
+	}
+}
+
+func sanitizeImageList(medias []string) []string {
+	sanitizedMedias := []string{}
+	seen := map[string]bool{}
+	for _, media := range medias {
+		sanitized := sanitizeImageUrl(media)
+		if sanitized == "" || seen[sanitized] {
+			continue
+		}
+		seen[sanitized] = true
+		sanitizedMedias = append(sanitizedMedias, sanitized)
+	}
+	return sanitizedMedias
+}
+
+func SanitizeUrl(input string) string {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" || strings.ContainsAny(trimmed, "\r\n\t") {
+		return ""
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		if isSafeDataImageUrl(trimmed) {
+			return trimmed
+		}
+		return ""
+	}
+	return sanitizeHttpUrl(trimmed)
+}
+
+func sanitizeHttpUrl(rawUrl string) string {
+	trimmed := strings.TrimSpace(rawUrl)
+	if trimmed == "" || len(trimmed) > MaxResourceUrlLength || strings.ContainsAny(trimmed, "\r\n\t") {
+		return ""
+	}
+	parsedUrl, parseError := url.Parse(trimmed)
+	if parseError != nil || parsedUrl.Hostname() == "" || parsedUrl.User != nil {
+		return ""
+	}
+	scheme := strings.ToLower(parsedUrl.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return ""
+	}
+	return trimmed
+}
+
+func sanitizeImageUrl(rawUrl string) string {
+	sanitized := sanitizeHttpUrl(rawUrl)
+	if sanitized == "" {
+		return ""
+	}
+	if !isThumbnailableUrl(sanitized) {
+		return ""
+	}
+	return sanitized
+}
+
+func sanitizeIconUrl(rawUrl string) string {
+	trimmed := strings.TrimSpace(rawUrl)
+	if strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		if isSafeDataImageUrl(trimmed) {
+			return trimmed
+		}
+		return ""
+	}
+	return sanitizeHttpUrl(trimmed)
+}
+
+func sanitizePlayerUrl(rawUrl string) string {
+	return sanitizeHttpUrl(rawUrl)
+}
+
+func isSafeDataImageUrl(rawUrl string) bool {
+	lowered := strings.ToLower(rawUrl)
+	return strings.HasPrefix(lowered, "data:image/") && len(rawUrl) <= MaxDataUrlLength
+}
+
+func isThumbnailableUrl(rawUrl string) bool {
+	parsedUrl, parseError := url.Parse(rawUrl)
+	if parseError != nil {
+		return false
+	}
+	extension := strings.ToLower(path.Ext(parsedUrl.Path))
+	return extension != ".ico" && extension != ".cur"
+}
+
+func filterPlayerPermissions(allow []string) []string {
+	filtered := []string{}
+	seen := map[string]bool{}
+	for _, permission := range allow {
+		normalized := strings.ToLower(strings.TrimSpace(permission))
+		if !allowedPlayerPermissions[normalized] || seen[normalized] {
+			continue
+		}
+		seen[normalized] = true
+		filtered = append(filtered, normalized)
+	}
+	return filtered
+}
+
+func cleanText(input string, maxRunes int) string {
+	decoded := html.UnescapeString(input)
+	fields := strings.Fields(decoded)
+	if len(fields) == 0 {
+		return ""
+	}
+	return clipRunes(strings.Join(fields, " "), maxRunes)
+}
+
+func clipRunes(input string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := []rune(input)
+	if len(runes) <= maxRunes {
+		return input
+	}
+	if maxRunes == 1 {
+		return string(runes[:1])
+	}
+	return string(runes[:maxRunes-1]) + "…"
+}
+
+func hostnameFromUrl(rawUrl string) string {
+	parsedUrl, parseError := url.Parse(rawUrl)
+	if parseError != nil {
+		return ""
+	}
+	return strings.ToLower(parsedUrl.Hostname())
 }
