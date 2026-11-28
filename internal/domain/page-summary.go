@@ -255,6 +255,9 @@ func sanitizeHttpUrl(rawUrl string) string {
 	if parseError != nil || parsedUrl.Hostname() == "" || parsedUrl.User != nil {
 		return ""
 	}
+	if IsPrivateHostname(parsedUrl.Hostname()) {
+		return ""
+	}
 	scheme := strings.ToLower(parsedUrl.Scheme)
 	if scheme != "http" && scheme != "https" {
 		return ""

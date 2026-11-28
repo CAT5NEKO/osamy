@@ -115,6 +115,10 @@ func TestSanitizeHttpUrl(t *testing.T) {
 		{"file:///etc/passwd", ""},
 		{"https://example.com/image.jpg", "https://example.com/image.jpg"},
 		{"http://example.com/image.jpg", "http://example.com/image.jpg"},
+		{"http://127.0.0.1/image.jpg", ""},
+		{"http://[::1]/image.jpg", ""},
+		{"http://localhost/image.jpg", ""},
+		{"http://printer.local/image.jpg", ""},
 	}
 	for _, tc := range cases {
 		got := sanitizeHttpUrl(tc.input)
