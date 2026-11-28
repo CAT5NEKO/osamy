@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
@@ -52,7 +53,11 @@ func NewSafeHttpTransport() *http.Transport {
 			}
 			return nil, lastError
 		},
-		ForceAttemptHTTP2:     false,
+		ForceAttemptHTTP2: false,
+		TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			NextProtos: []string{"http/1.1"},
+		},
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   4,
 		MaxConnsPerHost:       8,
