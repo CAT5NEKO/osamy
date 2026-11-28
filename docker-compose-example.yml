@@ -4,7 +4,6 @@ services:
     build: .
     ports:
       - "8080:8080"
-      - "6060:6060"
     environment:
       - REDIS_URL=redis:34165
       - SCRAPE_TIMEOUT_MS=10000
@@ -17,13 +16,20 @@ services:
       - NEGATIVE_CACHE_TTL_SECONDS=180
       - MAX_NEGATIVE_CACHE_ENTRIES=10000
       - GOMEMLIMIT=256MiB
+      - TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       - PORT=8080
       - HOST=hoge.example.com
-      - PPROF_ADDR=:6060
     depends_on:
       - redis
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256
+    restart: unless-stopped
   redis:
     image: redis:alpine
     command: redis-server --port 34165 --maxmemory 256mb --maxmemory-policy allkeys-lru
-    ports:
-      - "34165:34165"
+    restart: unless-stopped
