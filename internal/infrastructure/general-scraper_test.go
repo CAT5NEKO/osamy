@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -191,11 +192,11 @@ func TestGeneralScraperDoesNotRetryOnTooManyRequests(t *testing.T) {
 		t.Fatalf("failed to parse target URL: %v", parseErr)
 	}
 	summary, err := scraper.Scrape(context.Background(), scrapeTarget)
-	if err != nil {
-		t.Fatalf("scrape should not return error on 429: %v", err)
+	if !errors.Is(err, domain.ErrRateLimited) {
+		t.Fatalf("expected rate limit error, got %v", err)
 	}
 	if summary != nil {
-		t.Fatalf("expected nil summary on 429 (no content)")
+		t.Fatalf("expected nil summary on 429")
 	}
 	if atomic.LoadInt32(&botRequests) != 0 {
 		t.Fatalf("expected no bot retry on 429, got %d", atomic.LoadInt32(&botRequests))

@@ -1,10 +1,14 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
-	"math/rand"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,8 +16,29 @@ import (
 	"github.com/PuerkitoBio/goquery"
 )
 
+var errNoContent = errors.New("no content")
+
+var allowedOEmbedHosts = []string{
+	"youtube.com",
+	"youtu.be",
+	"vimeo.com",
+	"soundcloud.com",
+	"spotify.com",
+	"apple.com",
+	"flickr.com",
+	"slideshare.net",
+}
+
 type GeneralScraper struct {
 	webFetcher *WebFetcher
+}
+
+type generalOEmbedResponse struct {
+	Type    string `json:"type"`
+	Version string `json:"version"`
+	Html    string `json:"html"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
 }
 
 func NewGeneralScraper(webFetcher *WebFetcher) *GeneralScraper {
@@ -32,177 +57,229 @@ func (scraper *GeneralScraper) Scrape(ctx context.Context, target *domain.Scrape
 
 	fetchURL, useBotUserAgent, useFacebookBot := scraper.resolveFetchParameters(target)
 
-	var response *http.Response
-	var fetchError error
-	if useFacebookBot {
-		response, fetchError = scraper.webFetcher.FetchAsFacebookBot(scrapeCtx, fetchURL)
-	} else if useBotUserAgent {
-		response, fetchError = scraper.webFetcher.FetchAsBot(scrapeCtx, fetchURL)
-	} else {
-		response, fetchError = scraper.webFetcher.Fetch(scrapeCtx, fetchURL)
-	}
-
+	response, fetchError := scraper.fetch(scrapeCtx, fetchURL, useBotUserAgent, useFacebookBot)
 	if fetchError != nil {
 		return nil, fetchError
 	}
+	defer response.Body.Close()
 
 	if !useBotUserAgent && !useFacebookBot && shouldRetryWithBot(response) {
-		response.Body.Close()
-
-		delay := time.Duration(2000+rand.Int63n(1000)) * time.Millisecond
-		select {
-		case <-time.After(delay):
-		case <-scrapeCtx.Done():
-			return nil, scrapeCtx.Err()
-		}
-
+		discardResponse(response)
 		response, fetchError = scraper.webFetcher.FetchAsBot(scrapeCtx, fetchURL)
 		if fetchError != nil {
 			return nil, fetchError
 		}
-	}
-	defer response.Body.Close()
-
-	contentKind := DetectContentKind(response, target.RawURL())
-	if contentKind == ContentKindPDF || contentKind == ContentKindSpreadsheet || contentKind == ContentKindWord || contentKind == ContentKindFile {
-		return BuildFilePreviewSummary(target.RawURL(), response, contentKind), nil
+		defer response.Body.Close()
 	}
 
-	document, parseError := BuildDocumentFromResponse(response)
+	if statusError := responseStatusError(response); statusError != nil {
+		if errors.Is(statusError, errNoContent) {
+			return nil, nil
+		}
+		return nil, statusError
+	}
+
+	finalURL := target.RawURL()
+	if response.Request != nil && response.Request.URL != nil {
+		finalURL = response.Request.URL.String()
+	}
+
+	sniffPrefix := make([]byte, 512)
+	sniffLength, sniffError := io.ReadFull(response.Body, sniffPrefix)
+	if sniffError != nil && sniffError != io.ErrUnexpectedEOF && sniffError != io.EOF {
+		return nil, sniffError
+	}
+	sniffPrefix = sniffPrefix[:sniffLength]
+
+	contentKind := DetectContentKind(response, finalURL, sniffPrefix)
+	if contentKind != ContentKindHTML {
+		return BuildFilePreviewSummary(finalURL, response, contentKind), nil
+	}
+
+	document, parseError := BuildDocumentFromReader(io.MultiReader(bytes.NewReader(sniffPrefix), response.Body), response.Header.Get("Content-Type"))
 	if parseError != nil {
 		return nil, parseError
 	}
 
-	pageSummary := domain.NewPageSummary(target.RawURL())
-	title := ExtractMeta(document, "property", "og:title")
-	if title == "" {
-		title = ExtractMeta(document, "name", "twitter:title")
-	}
-	if title == "" {
-		title = ExtractMeta(document, "property", "twitter:title")
-	}
-	if title == "" {
-		title = document.Find("title").Text()
-	}
-	pageSummary.SetTitle(title)
-
-	description := ExtractMeta(document, "property", "og:description")
-	if description == "" {
-		description = ExtractMeta(document, "name", "twitter:description")
-	}
-	if description == "" {
-		description = ExtractMeta(document, "property", "twitter:description")
-	}
-	if description == "" {
-		description = ExtractMeta(document, "name", "description")
-	}
-	pageSummary.SetDescription(description)
-
-	thumbnail := ExtractMeta(document, "property", "og:image")
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "property", "og:image:secure_url")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "property", "og:image:url")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "name", "og:image")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "name", "og:image:secure_url")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "name", "og:image:url")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "name", "twitter:image")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "name", "twitter:image:src")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "property", "twitter:image")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "itemprop", "image")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractLink(document, "image_src")
-	}
-	if thumbnail == "" {
-		thumbnail = ExtractMeta(document, "name", "thumbnail")
-	}
-	if thumbnail == "" {
-		thumbnail = scraper.extractImageFromJSONLD(document)
-	}
-	pageSummary.SetThumbnail(ResolveRelativeUrl(target.RawURL(), thumbnail))
-
-	siteName := ExtractMeta(document, "property", "og:site_name")
-	if siteName == "ddinstagram" {
-		siteName = "Instagram"
-	}
-	pageSummary.SetSiteName(siteName)
-
-	icon := scraper.extractIcon(document)
-	resolvedIcon := ResolveRelativeUrl(target.RawURL(), icon)
-	pageSummary.SetIcon(resolvedIcon)
-
-	videoURL := ExtractMeta(document, "property", "og:video:url")
-	if videoURL == "" {
-		videoURL = ExtractMeta(document, "property", "og:video")
-	}
-
-	twitterCard := ExtractMeta(document, "name", "twitter:card")
-	if twitterCard == "" {
-		twitterCard = ExtractMeta(document, "property", "twitter:card")
-	}
-
-	if videoURL == "" && twitterCard != "summary_large_image" {
-		videoURL = ExtractMeta(document, "name", "twitter:player:stream")
-		if videoURL == "" {
-			videoURL = ExtractMeta(document, "property", "twitter:player:stream")
-		}
-		if videoURL == "" {
-			videoURL = ExtractMeta(document, "name", "twitter:player")
-		}
-		if videoURL == "" {
-			videoURL = ExtractMeta(document, "property", "twitter:player")
-		}
-	}
-	if strings.TrimSpace(videoURL) != "" {
-		pageSummary.SetPlayer(videoURL, 0, 0)
-	}
+	metadata := BuildDocumentMetadata(document)
+	pageSummary := domain.NewPageSummary(finalURL)
+	applyOpenGraphMetadata(pageSummary, metadata, finalURL)
+	scraper.applyServiceOverrides(scrapeCtx, pageSummary, metadata, target, finalURL)
+	scraper.applyOEmbedPlayer(scrapeCtx, pageSummary, document, finalURL)
 
 	pageSummary.Finalize()
-	if IsEmptyPreview(pageSummary) {
+	if !pageSummary.HasPreviewContent() {
 		return nil, nil
 	}
 	return pageSummary, nil
 }
 
-func (scraper *GeneralScraper) extractIcon(document *goquery.Document) string {
-	rels := []string{"icon", "shortcut icon", "apple-touch-icon", "apple-touch-icon-precomposed", "mask-icon"}
-	for _, rel := range rels {
-		icon := ExtractLink(document, rel)
-		if icon != "" {
-			return icon
+func (scraper *GeneralScraper) fetch(ctx context.Context, url string, useBotUserAgent bool, useFacebookBot bool) (*http.Response, error) {
+	if useFacebookBot {
+		return scraper.webFetcher.FetchAsFacebookBot(ctx, url)
+	}
+	if useBotUserAgent {
+		return scraper.webFetcher.FetchAsBot(ctx, url)
+	}
+	return scraper.webFetcher.Fetch(ctx, url)
+}
+
+func (scraper *GeneralScraper) applyServiceOverrides(ctx context.Context, summary *domain.PageSummary, metadata *DocumentMetadata, target *domain.ScrapeTarget, finalURL string) {
+	if target.IsInstagram() {
+		summary.SetSiteName("Instagram")
+		summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
+		if embedURL := instagramEmbedUrl(finalURL); embedURL != "" {
+			summary.SetPlayer(embedURL, 0, 0)
+			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
+		return
 	}
 
-	icon := ""
-	document.Find("link[rel]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		rel := strings.ToLower(selection.AttrOr("rel", ""))
-		if rel == "" || !strings.Contains(rel, "icon") {
-			return true
+	if target.IsTikTok() {
+		summary.SetSiteName("TikTok")
+		summary.SetThumbnailStyle(domain.ThumbnailStyleLarge)
+		if embedURL := tiktokEmbedUrl(finalURL); embedURL != "" {
+			summary.SetPlayer(embedURL, 325, 578)
+			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
-		href := strings.TrimSpace(selection.AttrOr("href", ""))
-		if href == "" {
-			return true
+		return
+	}
+
+	if target.IsPixiv() {
+		summary.SetSiteName("pixiv")
+		return
+	}
+
+	if target.IsThreads() {
+		summary.SetSiteName("Threads")
+		if embedURL := threadsEmbedUrl(finalURL); embedURL != "" {
+			summary.SetPlayer(embedURL, 0, 0)
+			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
 		}
-		icon = href
+		return
+	}
+
+	if target.IsGoogleMaps() {
+		summary.SetSiteName("Google Maps")
+		return
+	}
+
+	if isMisskeyPage(metadata, finalURL) {
+		if embedURL := misskeyEmbedUrl(finalURL); embedURL != "" {
+			summary.SetPlayer(embedURL, 0, 0)
+			summary.SetPlayerAllow([]string{"autoplay", "encrypted-media", "fullscreen", "picture-in-picture"})
+		}
+	}
+}
+
+func (scraper *GeneralScraper) applyOEmbedPlayer(ctx context.Context, summary *domain.PageSummary, document *goquery.Document, baseUrl string) {
+	if summary.Player != nil && summary.Player.Url != nil {
+		return
+	}
+
+	href := strings.TrimSpace(document.Find("link[type=\"application/json+oembed\"]").First().AttrOr("href", ""))
+	if href == "" {
+		return
+	}
+
+	oEmbedURL := ResolveRelativeUrl(baseUrl, href)
+	if !isAllowedOEmbedUrl(baseUrl, oEmbedURL) {
+		return
+	}
+
+	oEmbedContext, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	response, fetchError := scraper.webFetcher.Fetch(oEmbedContext, oEmbedURL)
+	if fetchError != nil {
+		return
+	}
+	defer response.Body.Close()
+
+	var oEmbed generalOEmbedResponse
+	if decodeError := DecodeJSONBody(response.Body, &oEmbed); decodeError != nil {
+		return
+	}
+	if oEmbed.Version != "1.0" || (oEmbed.Type != "rich" && oEmbed.Type != "video") {
+		return
+	}
+
+	playerURL, width, height := extractOEmbedPlayer(oEmbed)
+	if playerURL == "" {
+		return
+	}
+
+	summary.SetPlayer(playerURL, width, height)
+	summary.SetPlayerAllow([]string{"autoplay", "clipboard-write", "encrypted-media", "fullscreen", "picture-in-picture", "web-share"})
+}
+
+func extractOEmbedPlayer(oEmbed generalOEmbedResponse) (string, int, int) {
+	document, parseError := goquery.NewDocumentFromReader(strings.NewReader(oEmbed.Html))
+	if parseError != nil {
+		return "", 0, 0
+	}
+
+	iframeCount := document.Find("iframe").Length()
+	if iframeCount == 1 {
+		iframe := document.Find("iframe").First()
+		source := strings.TrimSpace(iframe.AttrOr("src", ""))
+		if !strings.HasPrefix(strings.ToLower(source), "https://") {
+			return "", 0, 0
+		}
+		width := parseDimension(iframe.AttrOr("width", ""), oEmbed.Width)
+		height := parseDimension(iframe.AttrOr("height", ""), oEmbed.Height)
+		if height <= 0 || height > 1024 {
+			return "", 0, 0
+		}
+		return source, width, height
+	}
+
+	embedElement := document.Find("[data-embed-url]").First()
+	if embedElement.Length() == 1 {
+		source := strings.TrimSpace(embedElement.AttrOr("data-embed-url", ""))
+		if !strings.HasPrefix(strings.ToLower(source), "https://") {
+			return "", 0, 0
+		}
+		return source, 0, 400
+	}
+
+	return "", 0, 0
+}
+
+func parseDimension(value string, fallback int) int {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return fallback
+	}
+	parsed, parseError := strconv.Atoi(trimmed)
+	if parseError != nil || parsed < 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func isAllowedOEmbedUrl(pageUrl string, oEmbedUrl string) bool {
+	page, pageError := url.Parse(pageUrl)
+	oEmbed, oEmbedError := url.Parse(oEmbedUrl)
+	if pageError != nil || oEmbedError != nil || oEmbed.Hostname() == "" {
 		return false
-	})
-	return icon
+	}
+	scheme := strings.ToLower(oEmbed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+
+	pageHost := strings.ToLower(page.Hostname())
+	oEmbedHost := strings.ToLower(oEmbed.Hostname())
+	if pageHost == oEmbedHost {
+		return true
+	}
+	for _, allowedHost := range allowedOEmbedHosts {
+		if oEmbedHost == allowedHost || strings.HasSuffix(oEmbedHost, "."+allowedHost) {
+			return true
+		}
+	}
+	return false
 }
 
 func shouldRetryWithBot(response *http.Response) bool {
@@ -212,91 +289,114 @@ func shouldRetryWithBot(response *http.Response) bool {
 	return response.StatusCode == http.StatusServiceUnavailable
 }
 
-func (scraper *GeneralScraper) extractImageFromJSONLD(document *goquery.Document) string {
-	imageURL := ""
-	document.Find("script[type=\"application/ld+json\"]").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
-		payload := strings.TrimSpace(selection.Text())
-		if payload == "" {
-			return true
-		}
-		decoder := json.NewDecoder(strings.NewReader(payload))
-		decoder.UseNumber()
-		var value interface{}
-		if err := decoder.Decode(&value); err != nil {
-			return true
-		}
-		imageURL = findImageInJSONLD(value)
-		return imageURL == ""
-	})
-	return imageURL
+func responseStatusError(response *http.Response) error {
+	if response.StatusCode >= 200 && response.StatusCode < 300 {
+		return nil
+	}
+	switch response.StatusCode {
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return domain.ErrRateLimited
+	case http.StatusNoContent, http.StatusResetContent, http.StatusNotFound, http.StatusGone, http.StatusForbidden, http.StatusUnauthorized, http.StatusBadRequest:
+		return errNoContent
+	}
+	if response.StatusCode >= 500 {
+		return fmt.Errorf("%w: status %d", domain.ErrUpstreamUnavailable, response.StatusCode)
+	}
+	if response.StatusCode >= 400 {
+		return errNoContent
+	}
+	return nil
 }
 
-func findImageInJSONLD(value interface{}) string {
-	switch typed := value.(type) {
-	case map[string]interface{}:
-		if imageValue, ok := typed["image"]; ok {
-			if url := extractImageValue(imageValue); url != "" {
-				return url
-			}
-		}
-		if imageValue, ok := typed["thumbnailUrl"]; ok {
-			if url := extractImageValue(imageValue); url != "" {
-				return url
-			}
-		}
-		if imageValue, ok := typed["logo"]; ok {
-			if url := extractImageValue(imageValue); url != "" {
-				return url
-			}
-		}
-		if graphValue, ok := typed["@graph"]; ok {
-			if url := findImageInJSONLD(graphValue); url != "" {
-				return url
-			}
-		}
-		for _, nested := range typed {
-			if url := findImageInJSONLD(nested); url != "" {
-				return url
-			}
-		}
-	case []interface{}:
-		for _, item := range typed {
-			if url := findImageInJSONLD(item); url != "" {
-				return url
-			}
-		}
-	case string:
-		if strings.TrimSpace(typed) != "" {
-			return typed
-		}
+func discardResponse(response *http.Response) {
+	if response == nil || response.Body == nil {
+		return
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4*1024))
+	_ = response.Body.Close()
+}
 
+func instagramEmbedUrl(finalURL string) string {
+	parsed, parseError := url.Parse(finalURL)
+	if parseError != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	switch parts[0] {
+	case "p", "reel", "tv":
+		return fmt.Sprintf("https://www.instagram.com/%s/%s/embed/", parts[0], parts[1])
+	}
 	return ""
 }
 
-func extractImageValue(value interface{}) string {
-	switch typed := value.(type) {
-	case string:
-		return typed
-	case map[string]interface{}:
-		if url, ok := typed["url"].(string); ok {
-			return url
-		}
-		if url, ok := typed["contentUrl"].(string); ok {
-			return url
-		}
-		if url, ok := typed["thumbnailUrl"].(string); ok {
-			return url
-		}
-		return findImageInJSONLD(typed)
-	case []interface{}:
-		for _, item := range typed {
-			if url := extractImageValue(item); url != "" {
-				return url
-			}
+func tiktokEmbedUrl(finalURL string) string {
+	parsed, parseError := url.Parse(finalURL)
+	if parseError != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	for index, part := range parts {
+		if part == "video" && index+1 < len(parts) && isDigits(parts[index+1]) {
+			return "https://www.tiktok.com/player/v1/" + parts[index+1]
 		}
 	}
 	return ""
+}
+
+func threadsEmbedUrl(finalURL string) string {
+	parsed, parseError := url.Parse(finalURL)
+	if parseError != nil {
+		return ""
+	}
+	trimmedPath := strings.Trim(parsed.Path, "/")
+	if trimmedPath == "" {
+		return ""
+	}
+	return "https://www.threads.net/" + trimmedPath + "/embed"
+}
+
+func misskeyEmbedUrl(finalURL string) string {
+	parsed, parseError := url.Parse(finalURL)
+	if parseError != nil || parsed.Hostname() == "" {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "notes" {
+		return ""
+	}
+	return fmt.Sprintf("%s://%s/embed/notes/%s", parsed.Scheme, parsed.Host, parts[1])
+}
+
+func isMisskeyPage(metadata *DocumentMetadata, finalURL string) bool {
+	parsed, parseError := url.Parse(finalURL)
+	if parseError != nil {
+		return false
+	}
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] != "notes" {
+		return false
+	}
+	siteName := strings.ToLower(metadata.OpenGraphSiteName())
+	applicationName := strings.ToLower(metadata.Name("application-name"))
+	generator := strings.ToLower(metadata.Name("generator"))
+	return strings.Contains(siteName, "misskey") ||
+		strings.Contains(applicationName, "misskey") ||
+		strings.Contains(generator, "misskey")
+}
+
+func isDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, character := range value {
+		if character < '0' || character > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (scraper *GeneralScraper) resolveFetchParameters(target *domain.ScrapeTarget) (string, bool, bool) {
@@ -304,7 +404,7 @@ func (scraper *GeneralScraper) resolveFetchParameters(target *domain.ScrapeTarge
 		return target.RawURL(), false, true
 	}
 	if target.IsTikTok() {
-		return target.ReplaceHost("vxtiktok.com"), true, false
+		return target.RawURL(), true, false
 	}
 	if target.IsPixiv() {
 		return target.ReplaceHost("phixiv.net"), true, false
