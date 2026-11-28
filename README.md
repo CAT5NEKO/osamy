@@ -1,34 +1,47 @@
 # osamy
 
-Misskey向けのリンクプレビューを返すやつです。  
-Misskeyには内臓のサマリープロキシがあるので、単体で動作可能ですが、  
-負荷分散したい、独立して稼働させたいなどのユースケースでご活用いただけます。  
+Misskey向けのリンクプレビューを返すサマリープロキシです。  
+Misskey内蔵のサマリープロキシを置き換えず、負荷分散・独立運用・取得失敗時の切り分けに使えます。
 
-### 特徴
+### 概要
 
-- 特定サイトは専用スクレイパー、その他は汎用スクレイパーで処理します。
-  - 通常サイト、埋め込みコンテンツが伴う一部のサイト（Twitter,Bluesky,Threads,Spotify,Youtube etc）、オフィスドキュメント(PDF,Word,Excelファイル)をプレビュー表示可能です。 
-- デフォではRedisを使ったキャッシュを行い、失敗時はメモリにフォールバックします。  
-  - Redisのキャッシュ時間は24時間です。
+- Open Graph / Twitter Card / JSON-LD / oEmbed を優先してプレビューを生成します。
+- 一部のSNS・動画・音楽・ECサイトは専用処理、その他は汎用処理で取得します。
+- 公式embed/oEmbedが使えるサービスは `player` を返します。
+- PDF・Word・Excel・PowerPoint・ODF・EPUB・ZIP・画像・音声・動画・テキストなどの直リンクをファイルカードとして表示します。
+- 文字コードは主要な日本語・中国語・韓国語系エンコーディングのフォールバックに対応します。
+- Redisキャッシュとメモリキャッシュを切り替え可能です。空結果は短TTLでキャッシュします。
+- 取得サイズ・同時実行数・キャッシュ件数などに上限を設け、リソース使用量を抑えます。
 
 ### エンドポイント
 
-GET /?url={URL} : プレビュー向けコンテンツに変換 (title, description, thumbnail, siteName, url, medias, player などを含むJSONを返す。)
+- `GET /?url={URL}` : プレビューJSON
+- `GET /health` : ヘルスチェック
 
-GET /health : 動作確認用
+### レスポンス
 
-### プロファイリング
-
-`PPROF_ADDR` を設定すると pprof サーバーが起動します。例: `PPROF_ADDR=:6060`
-Dockerファイルではポートの指定が必要です。`"6060:6060"`
-
-- Heap: `go tool pprof http://localhost:6060/debug/pprof/heap`
-- Goroutine: `go tool pprof http://localhost:6060/debug/pprof/goroutine`
-
+`title`, `icon`, `sitename`, `thumbnail`, `thumbnailStyle`, `description`, `url`, `medias`, `player`, `sensitive` を返します。  
+`player` は常にオブジェクトで、URLがない場合は `url` が `null` になります。  
+`thumbnailStyle` は `summary` / `summary_large_image` / `null` のいずれかです。
 
 ### 導入方法
 
-docker-compose.ymlをサンプルファイルを見ながら編集する。  
-CF Tunnnelで公開する際はHOSTは0.0.0.0のままでOKです。  
-docker compose up -d --build を実行し、管理者設定で公開用に設定したURLをセットする。e.g.`https://example.com/`（スラッシュ必須）    
-ローカル環境で検証を行う場合は`http://host.docker.internal:8080/`でビルドして実行する。
+`docker-compose-example.yml` を参考に `docker-compose.yml` を作成してください。  
+各設定値の意味と推奨値は、サンプルファイルのコメントに記載しています。  
+`docker compose up -d --build` 後、Misskeyの管理者設定で公開URLを指定します。例: `https://example.com/`（末尾スラッシュ必須）
+
+### 運用上の注意
+
+- Redisとpprofはホストへ公開しないでください。
+- リバースプロキシ配下で運用する場合は、サンプルのプロキシ信頼設定を環境に合わせて設定してください。
+- 取得できないサイトはベストエフォートです。
+- 本番環境では、サンプルのメモリ上限設定を環境に合わせて調整してください。
+
+### テスト
+
+```bash
+gofmt -l .
+go vet ./...
+go test -race ./...
+go test -bench . -benchmem ./internal/infrastructure
+```

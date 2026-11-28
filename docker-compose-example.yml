@@ -1,35 +1,97 @@
+# osamy 設定例
+#
+# 値は環境に合わせて変更してください。
+# 取得先は公開HTTP/HTTPSに限定され、私有IP・予約IP・リダイレクト等はコード側で検証されます。
+# Redisとpprofはホストへ公開しない構成にしています。
+# リバースプロキシ配下では TRUSTED_PROXIES を必ず環境に合わせて設定してください。
+
 version: "3.8"
 services:
   app:
     build: .
     ports:
+      # 公開するポート。リバースプロキシやCloudflare Tunnel経由で公開する場合は、
+      # 外部へ直接公開せず、必要なネットワークだけに限定してください。
       - "8080:8080"
     environment:
+      # Redis接続先。接続できない場合はメモリキャッシュへ自動フォールバックします。
       - REDIS_URL=redis:34165
+
+      # Redis認証を使う場合はコメントを外し、Redis側にも --requirepass を設定してください。
+      # - REDIS_PASSWORD=change-me
+
+      # RedisのDB番号（0〜15）。
+      - REDIS_DB=0
+
+      # 上流取得のタイムアウト（ミリ秒）。
       - SCRAPE_TIMEOUT_MS=10000
+
+      # 全体の同時取得数。大きくするとスループットは上がりますが、メモリと負荷も増えます。
       - MAX_CONCURRENCY=16
+
+      # 同一ドメインへの同時取得数。
       - PER_DOMAIN_MAX_CONCURRENCY=4
+
+      # 上流が429/503を返したときのクールダウン（秒）。
       - DOMAIN_COOLDOWN_SECONDS=30
-      - MAX_CACHE_ENTRIES=10000
-      - MAX_DOMAIN_ENTRIES=10000
+
+      # 成功結果のキャッシュTTL（秒）。
       - CACHE_TTL_SECONDS=86400
+
+      # メモリキャッシュの最大件数。
+      - MAX_CACHE_ENTRIES=10000
+
+      # ドメインリミッターが保持する最大ドメイン数。
+      - MAX_DOMAIN_ENTRIES=10000
+
+      # 空結果（プレビュー対象なし）のキャッシュTTL（秒）。
       - NEGATIVE_CACHE_TTL_SECONDS=180
+
+      # ネガティブキャッシュの最大件数。
       - MAX_NEGATIVE_CACHE_ENTRIES=10000
+
+      # Goランタイムのメモリ上限目安。コンテナの mem_limit より低い値を設定してください。
       - GOMEMLIMIT=256MiB
+
+      # X-Forwarded-For / CF-Connecting-IP を信頼するプロキシのCIDR。
+      # 未設定の場合は転送ヘッダーを無視し、直接の接続元IPでレート制限します。
+      # 下記はDocker内部ネットワークとループバックを想定した例です。
       - TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+
+      # 待受ホスト。Dockerで公開する場合は 0.0.0.0 を使用します。
+      - HOST=0.0.0.0
+
+      # 待受ポート。ports と合わせてください。
       - PORT=8080
-      - HOST=hoge.example.com
+
+      # プロファイリングを使う場合のみ有効化してください。
+      # 公開ポートへ露出しないでください。
+      # - PPROF_ADDR=:6060
+
     depends_on:
       - redis
+
+    # コンテナの防御設定。
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+    # コンテナのメモリ上限とPID上限。環境に合わせて調整してください。
     mem_limit: 512m
     pids_limit: 256
+
     restart: unless-stopped
+
   redis:
     image: redis:alpine
+    # メモリ上限と追い出しポリシー。
+    # 認証を使う場合は --requirepass を追加し、app側の REDIS_PASSWORD と一致させてください。
     command: redis-server --port 34165 --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+    # Redisはホストへ公開しません。必要な場合も外部公開は避けてください。
+    # ports:
+    #   - "34165:34165"
+
     restart: unless-stopped
