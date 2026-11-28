@@ -103,7 +103,7 @@ func TestSetThumbnail_RejectsIco(t *testing.T) {
 	}
 }
 
-func TestSanitizeUrl(t *testing.T) {
+func TestSanitizeHttpUrl(t *testing.T) {
 	cases := []struct {
 		input  string
 		expect string
@@ -115,20 +115,39 @@ func TestSanitizeUrl(t *testing.T) {
 		{"file:///etc/passwd", ""},
 		{"https://example.com/image.jpg", "https://example.com/image.jpg"},
 		{"http://example.com/image.jpg", "http://example.com/image.jpg"},
-		{"data:image/svg+xml;base64,dGVzdA==", "data:image/svg+xml;base64,dGVzdA=="},
 	}
 	for _, tc := range cases {
-		got := SanitizeUrl(tc.input)
+		got := sanitizeHttpUrl(tc.input)
 		if got != tc.expect {
-			t.Fatalf("SanitizeUrl(%q): got %q want %q", tc.input, got, tc.expect)
+			t.Fatalf("sanitizeHttpUrl(%q): got %q want %q", tc.input, got, tc.expect)
 		}
 	}
 }
 
-func TestSanitizeUrl_RejectsLargeDataUri(t *testing.T) {
+func TestSanitizeIconUrl(t *testing.T) {
+	cases := []struct {
+		input  string
+		expect string
+	}{
+		{"", ""},
+		{"not-a-url", ""},
+		{"javascript:alert(1)", ""},
+		{"data:image/svg+xml;base64,dGVzdA==", "data:image/svg+xml;base64,dGVzdA=="},
+		{"data:text/html,<script>alert(1)</script>", ""},
+		{"https://example.com/favicon.ico", "https://example.com/favicon.ico"},
+	}
+	for _, tc := range cases {
+		got := sanitizeIconUrl(tc.input)
+		if got != tc.expect {
+			t.Fatalf("sanitizeIconUrl(%q): got %q want %q", tc.input, got, tc.expect)
+		}
+	}
+}
+
+func TestSanitizeIconUrl_RejectsLargeDataUri(t *testing.T) {
 	large := strings.Repeat("a", MaxDataUrlLength+1)
-	input := "data:text/plain," + large
-	got := SanitizeUrl(input)
+	input := "data:image/png," + large
+	got := sanitizeIconUrl(input)
 	if got != "" {
 		t.Fatalf("expected empty for large data URI (len=%d)", len(input))
 	}

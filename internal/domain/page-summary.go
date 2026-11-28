@@ -159,6 +159,8 @@ func (summary *PageSummary) Finalize() {
 		summary.Player.Allow = filterPlayerPermissions(summary.Player.Allow)
 		if summary.Player.Url == nil {
 			summary.Player.Allow = nil
+		} else if len(summary.Player.Allow) == 0 {
+			summary.Player.Allow = []string{"autoplay", "encrypted-media", "fullscreen"}
 		}
 	}
 
@@ -243,20 +245,6 @@ func sanitizeImageList(medias []string) []string {
 		sanitizedMedias = append(sanitizedMedias, sanitized)
 	}
 	return sanitizedMedias
-}
-
-func SanitizeUrl(input string) string {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" || strings.ContainsAny(trimmed, "\r\n\t") {
-		return ""
-	}
-	if strings.HasPrefix(strings.ToLower(trimmed), "data:") {
-		if isSafeDataImageUrl(trimmed) {
-			return trimmed
-		}
-		return ""
-	}
-	return sanitizeHttpUrl(trimmed)
 }
 
 func sanitizeHttpUrl(rawUrl string) string {

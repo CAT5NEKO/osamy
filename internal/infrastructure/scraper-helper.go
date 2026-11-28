@@ -19,7 +19,6 @@ import (
 
 const (
 	MaxHTMLResponseBodySize = 2 * 1024 * 1024
-	MaxTextPreviewSize      = 64 * 1024
 	charsetPreviewSize      = 64 * 1024
 )
 

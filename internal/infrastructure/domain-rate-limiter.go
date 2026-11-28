@@ -3,7 +3,6 @@ package infrastructure
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"sync"
 	"time"
 )
@@ -60,18 +59,6 @@ func (l *DomainRateLimiter) Stop() {
 	l.stopOnce.Do(func() {
 		close(l.stopChannel)
 	})
-}
-
-func ExtractHost(rawURL string) (string, error) {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse url: %w", err)
-	}
-	host := parsed.Hostname()
-	if host == "" {
-		return "", fmt.Errorf("url has no host")
-	}
-	return host, nil
 }
 
 func (l *DomainRateLimiter) Acquire(ctx context.Context, host string) error {

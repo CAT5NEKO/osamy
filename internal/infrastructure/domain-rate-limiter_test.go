@@ -167,32 +167,3 @@ func TestDomainRateLimiterExtraReleaseDoesNotBlock(t *testing.T) {
 		t.Fatalf("extra release blocked")
 	}
 }
-
-func TestExtractHost(t *testing.T) {
-	cases := []struct {
-		input string
-		host  string
-	}{
-		{input: "https://example.com/page", host: "example.com"},
-		{input: "http://www.example.com", host: "www.example.com"},
-		{input: "https://amazon.co.jp/dp/12345", host: "amazon.co.jp"},
-		{input: "https://youtu.be/abc123", host: "youtu.be"},
-	}
-
-	for _, tc := range cases {
-		host, err := ExtractHost(tc.input)
-		if err != nil {
-			t.Fatalf("unexpected error for %s: %v", tc.input, err)
-		}
-		if host != tc.host {
-			t.Fatalf("expected %s, got %s", tc.host, host)
-		}
-	}
-}
-
-func TestExtractHostInvalidURL(t *testing.T) {
-	_, err := ExtractHost("not-a-url")
-	if err == nil {
-		t.Fatalf("expected error for invalid URL")
-	}
-}
