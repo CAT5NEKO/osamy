@@ -158,6 +158,10 @@ func (scraper *NitoriScraper) scrapeViaHtml(ctx context.Context, targetUrl strin
 	}
 	defer response.Body.Close()
 
+	if ok, statusError := checkResponseStatus(response); !ok {
+		return nil, statusError
+	}
+
 	finalURL := targetUrl
 	if response.Request != nil && response.Request.URL != nil {
 		finalURL = response.Request.URL.String()

@@ -32,7 +32,7 @@ func (scraper *ThreadsScraper) Scrape(ctx context.Context, target *domain.Scrape
 	}
 	defer response.Body.Close()
 
-	if statusError := responseStatusError(response); statusError != nil {
+	if ok, statusError := checkResponseStatus(response); !ok {
 		return nil, statusError
 	}
 

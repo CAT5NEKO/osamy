@@ -34,7 +34,7 @@ func (scraper *NicoNicoScraper) Scrape(ctx context.Context, target *domain.Scrap
 	}
 	defer response.Body.Close()
 
-	if statusError := responseStatusError(response); statusError != nil {
+	if ok, statusError := checkResponseStatus(response); !ok {
 		return nil, statusError
 	}
 

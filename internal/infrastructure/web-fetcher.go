@@ -6,6 +6,8 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+
+	"github.com/CAT5NEKO/osamy/internal/domain"
 )
 
 const MaxFetchResponseBodySize = 4 * 1024 * 1024
@@ -89,7 +91,13 @@ func (fetcher *WebFetcher) FetchJSON(ctx context.Context, url string, value any)
 	}
 	defer response.Body.Close()
 
-	if response.StatusCode != http.StatusOK {
+	switch response.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusGone:
+		return fmt.Errorf("%w: status %d", domain.ErrNotFound, response.StatusCode)
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return domain.ErrRateLimited
+	default:
 		return fmt.Errorf("request failed with status %d", response.StatusCode)
 	}
 

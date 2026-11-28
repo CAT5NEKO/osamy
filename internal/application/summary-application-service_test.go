@@ -276,3 +276,28 @@ func TestGetSummaryDoesNotNegativeCacheScraperErrors(t *testing.T) {
 		t.Fatalf("expected 2 scrape calls, got %d", scraper.callCount())
 	}
 }
+
+func TestGetSummaryTreatsNotFoundAsEmpty(t *testing.T) {
+	cache := newFakeCache()
+	scraper := &fakeScraper{err: domain.ErrNotFound}
+	service := newTestService(scraper, cache, nil)
+
+	first, firstError := service.GetSummary(context.Background(), "https://example.com")
+	if firstError != nil {
+		t.Fatalf("unexpected error: %v", firstError)
+	}
+	if first != nil {
+		t.Fatalf("expected nil summary")
+	}
+
+	second, secondError := service.GetSummary(context.Background(), "https://example.com")
+	if secondError != nil {
+		t.Fatalf("unexpected error: %v", secondError)
+	}
+	if second != nil {
+		t.Fatalf("expected nil summary")
+	}
+	if scraper.callCount() != 1 {
+		t.Fatalf("expected 1 scrape call, got %d", scraper.callCount())
+	}
+}

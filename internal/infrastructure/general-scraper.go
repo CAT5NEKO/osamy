@@ -314,6 +314,17 @@ func shouldRetryWithBot(response *http.Response) bool {
 	return response.StatusCode == http.StatusServiceUnavailable
 }
 
+func checkResponseStatus(response *http.Response) (bool, error) {
+	statusError := responseStatusError(response)
+	if statusError == nil {
+		return true, nil
+	}
+	if errors.Is(statusError, errNoContent) {
+		return false, nil
+	}
+	return false, statusError
+}
+
 func responseStatusError(response *http.Response) error {
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		return nil

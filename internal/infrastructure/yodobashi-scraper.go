@@ -33,7 +33,7 @@ func (scraper *YodobashiScraper) Scrape(ctx context.Context, target *domain.Scra
 	}
 	defer response.Body.Close()
 
-	if statusError := responseStatusError(response); statusError != nil {
+	if ok, statusError := checkResponseStatus(response); !ok {
 		return nil, statusError
 	}
 

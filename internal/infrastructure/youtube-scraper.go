@@ -47,6 +47,10 @@ func (scraper *YouTubeScraper) Scrape(ctx context.Context, target *domain.Scrape
 	}
 	defer response.Body.Close()
 
+	if ok, statusError := checkResponseStatus(response); !ok {
+		return nil, statusError
+	}
+
 	var data oEmbedResponse
 	if decodeError := DecodeJSONBody(response.Body, &data); decodeError != nil {
 		return nil, decodeError

@@ -184,6 +184,9 @@ func (service *SummaryApplicationService) fetchURL(ctx context.Context, url stri
 		if scraper.CanHandle(scrapeTarget) {
 			scrapedSummary, scrapeError := safeScrape(scraper, ctx, scrapeTarget)
 			if scrapeError != nil {
+				if errors.Is(scrapeError, domain.ErrNotFound) {
+					continue
+				}
 				log.Printf("Scraper failed for %s: %v, trying next scraper", url, scrapeError)
 				lastError = scrapeError
 				continue

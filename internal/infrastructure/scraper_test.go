@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -396,5 +397,16 @@ func TestFetchJSONRejectsInvalidStatus(t *testing.T) {
 	var value map[string]string
 	if err := fetcher.FetchJSON(context.Background(), "https://example.com/api", &value); err == nil {
 		t.Fatalf("expected an error")
+	}
+}
+
+func TestFetchJSONNotFound(t *testing.T) {
+	fetcher := newFetcherWithHandler(t, func(request *http.Request) (*http.Response, error) {
+		return buildHTTPResponse(request, http.StatusNotFound, "application/json", `{}`), nil
+	})
+	var value map[string]string
+	err := fetcher.FetchJSON(context.Background(), "https://example.com/api", &value)
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
